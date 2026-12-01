@@ -75,5 +75,38 @@
     "cost_base": 80,
     "cost_growth_pct": 140,
     "sort": 7
+  },
+  {
+    "upgrade_id": "worker_count",
+    "name": "숫자",
+    "stat": "worker_count",
+    "per_level_pct": 0,
+    "per_level_add": 1,
+    "max_level": 10,
+    "cost_base": 100,
+    "cost_growth_pct": 155,
+    "sort": 8
+  },
+  {
+    "upgrade_id": "worker_speed",
+    "name": "빠르기",
+    "stat": "worker_speed",
+    "per_level_pct": 10,
+    "per_level_add": 0,
+    "max_level": 10,
+    "cost_base": 90,
+    "cost_growth_pct": 155,
+    "sort": 9
+  },
+  {
+    "upgrade_id": "worker_yield",
+    "name": "재화량",
+    "stat": "worker_yield",
+    "per_level_pct": 12,
+    "per_level_add": 0,
+    "max_level": 5,
+    "cost_base": 100,
+    "cost_growth_pct": 160,
+    "sort": 10
   }
 ]
