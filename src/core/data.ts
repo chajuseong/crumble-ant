@@ -66,6 +66,10 @@ export function fromData(raw: RawGameData): GameConfig {
       // M7-E (I-30) 운반 개미 — 없으면 1마리 · 0초 (지금 그대로)
       carry_ants: typeof o(g.economy).carry_ants === 'number' ? (o(g.economy).carry_ants as number) : 1,
       carry_interval_s: typeof o(g.economy).carry_interval_s === 'number' ? (o(g.economy).carry_interval_s as number) : 0,
+      // M10 굴 앞 더미 (H-92) — 셋 다 숫자일 때만 켬
+      ...(typeof o(g.economy).workers === 'number' ? { workers: o(g.economy).workers as number } : {}),
+      ...(typeof o(g.economy).carry_cap === 'number' ? { carry_cap: o(g.economy).carry_cap as number } : {}),
+      ...(typeof o(g.economy).trip_s === 'number' ? { trip_s: o(g.economy).trip_s as number } : {}),
     },
   };
 }

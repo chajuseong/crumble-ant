@@ -160,6 +160,16 @@ export interface BattleStart {
   autoAdvance: boolean;
   debris: number;
   levels: Levels;
+  /** M10 세이브 선택 칸 — 굴 앞 더미 (짐 포함) · 없으면 0 */
+  pile?: number;
+}
+
+/** M10 일개미 하나 (번호 = 배열 순서) — t = 남은 왕복 (게임 초 · 0 = 쉼) · trip = 이번 왕복 길이 · load = 짐 · dropped = 굴에 넣었나 */
+export interface WorkerState {
+  t: number;
+  trip: number;
+  load: number;
+  dropped: boolean;
 }
 
 export const FIXED_STEP_S = 1 / 120;
@@ -190,6 +200,9 @@ export class BattleSim {
   stats: BattleStats;
   /** M4 운반 중인 잔해 (도착 시각 순 — 지연이 일정해서 넣은 순서 = 도착 순서) */
   readonly carrying: { at: number; amount: number; index: number; count: number }[] = [];
+  /** M10 (I-31 · H-92) 굴 앞 더미 (정수 · 상한 없음) · 일개미 (더미 켬일 때만) */
+  pile = 0;
+  readonly workers: WorkerState[] = [];
   private comboBuildingId = -1;
   private lastStrikeTime = -Infinity;
   /** M8-W 줄 — 맨 아래 (`building`) 위로 쌓인 건물 (가까운 것부터) · 자리 = 아래 꼭대기 + gap (core가 매 스텝 맞춤) */
@@ -231,6 +244,7 @@ export class BattleSim {
     this.levels = { ...initialLevels(cfg), ...(start?.levels ?? {}) };
     this.stats = deriveStats(cfg, this.levels);
     this.wallet = start ? start.debris : cfg.economy.start_debris;
+    this.pile = this.pileOn ? Math.max(0, Math.floor(start?.pile ?? 0)) : 0;
     this.ant = {
       phase: 'ground',
       y: 0,
@@ -377,6 +391,51 @@ export class BattleSim {
   }
 
   /** M4 강화 구매 — 결과 ok / short (부족) / max / unknown. ok면 upgrade 이벤트 */
+  /** M10 더미 켬 = economy.workers · carry_cap · trip_s 셋 다 숫자 */
+  get pileOn(): boolean {
+    const e = this.cfg.economy;
+    return typeof e.workers === 'number' && typeof e.carry_cap === 'number' && typeof e.trip_s === 'number';
+  }
+
+  /** M10 지금 일개미 수 (기본 + 숫자 강화) */
+  get workerCount(): number {
+    return this.pileOn ? (this.cfg.economy.workers ?? 0) + this.stats.workerAdd : 0;
+  }
+
+  /** M10 세이브용 — 더미 + 굴에 아직 안 넣은 짐 (새로고침에 안 잃음) */
+  get pileWithLoads(): number {
+    return this.pile + this.workers.reduce((t, w) => t + (w.t > EPS && !w.dropped ? w.load : 0), 0);
+  }
+
+  /**
+   * M10 일개미 왕복 (H-92) — 번호 순 · 난수 없음. 쉼 & 더미 > 0 → 짐 = min(C, 더미) · 왕복 = T × 100 ÷ 빠르기 %
+   * → 왕복 절반 (굴 안) = wallet += floor(짐 × 재화량 % ÷ 100) · deposit → 왕복 끝 = 쉼
+   */
+  private stepWorkers(dt: number): void {
+    const e = this.cfg.economy;
+    const n = this.workerCount;
+    while (this.workers.length < n) this.workers.push({ t: 0, trip: 0, load: 0, dropped: true });
+    for (let i = 0; i < this.workers.length; i++) {
+      const w = this.workers[i]!;
+      if (w.t > EPS) {
+        w.t = Math.max(0, w.t - dt);
+        if (!w.dropped && w.t <= w.trip / 2 + EPS) {
+          w.dropped = true;
+          const amount = Math.floor((w.load * this.stats.workerYieldPct) / 100);
+          this.wallet += amount;
+          this.events.push({ type: 'deposit', amount, wallet: this.wallet, index: i, count: n });
+        }
+      }
+      if (w.t <= EPS && this.pile > 0) {
+        w.load = Math.min(e.carry_cap ?? 0, this.pile);
+        this.pile -= w.load;
+        w.trip = Math.round((((e.trip_s ?? 0) * 100) / this.stats.workerSpeedPct) * 1e6) / 1e6;
+        w.t = w.trip;
+        w.dropped = false;
+      }
+    }
+  }
+
   buyUpgrade(id: string): BuyResult {
     const c = buyCheck(this.cfg, this.levels, this.wallet, id);
     if (c.result !== 'ok' || c.cost === null) return c.result;
@@ -405,6 +464,8 @@ export class BattleSim {
     const a = this.ant;
     const bc = this.cfg.battle;
 
+    // M10 일개미 왕복 (더미 켬 · 기절 · 후퇴 중에도)
+    if (this.pileOn) this.stepWorkers(dt);
     // M4 재화 도착 (기절 · 후퇴 중에도 — 예약은 그대로)
     while (this.carrying.length > 0 && this.carrying[0]!.at <= this.time + EPS) {
       const c = this.carrying.shift()!;
@@ -1069,7 +1130,8 @@ export class BattleSim {
     this.events.push({ type: 'destroy', buildingId: b.id, y: b.y, debrisReward: reward, chain: this.waveChain, bonus });
     // M4: 잔해는 운반 예약 → carry_delay_s 뒤 deposit (H-17 질문 2 — core가 도착 시각을 정함)
     // M7-E (I-30) 운반 개미 K마리로 나눔 — floor(R ÷ K) · 나머지 = 마지막 개미 (합 = R) · 개미 i 도착 = + i × 간격
-    if (reward > 0) {
+    if (reward > 0 && this.pileOn) this.pile += reward; // M10 굴 앞 더미 (바로 · H-92)
+    else if (reward > 0) {
       const e = this.cfg.economy;
       const k = Math.max(1, Math.floor(e.carry_ants ?? 1));
       const each = Math.floor(reward / k);

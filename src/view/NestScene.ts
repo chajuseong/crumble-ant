@@ -1,11 +1,17 @@
 import Phaser from 'phaser';
+import type { BattleSim } from '../core/battle';
 import type { GameConfig } from '../core/config';
+import { deriveStats } from '../core/economy';
 import { computeLayout, nestBackButtonRect } from '../core/layout';
 import { COLOR, FONT } from './theme';
 import { t } from './text';
+import { isWorkerRow, nestPanelArea, UpgradePanel } from './upgradePanel';
 
 export interface NestSceneData {
   config: GameConfig;
+  /** M10 더미 켬이면 일개미 강화 · 더미 · 지금 일개미 (core 값을 읽기만 — 입력 = BattleScene InputRouter nest 모드) */
+  sim?: BattleSim;
+  px?: (n: number) => number;
 }
 
 /**
@@ -18,6 +24,10 @@ export class NestScene extends Phaser.Scene {
   private data_!: NestSceneData;
   private root!: Phaser.GameObjects.Container;
   private closing = false;
+  /** M10 일개미 강화 (그림만 · 버튼 = BattleScene 같은 자리) */
+  panel: UpgradePanel | null = null;
+  private pileText: Phaser.GameObjects.Text | null = null;
+  private workersText: Phaser.GameObjects.Text | null = null;
 
   constructor() {
     super('nest');
@@ -72,9 +82,44 @@ export class NestScene extends Phaser.Scene {
 
     this.root = this.add.container(0, 0, [g, title, sub, btn, btnText]);
 
+    // M10 (H-92) 더미 켬 = 준비 중 문구 대신 굴 앞 더미 · 지금 일개미 · 일개미 강화 3줄
+    const sim = this.data_.sim;
+    this.panel = null;
+    this.pileText = null;
+    this.workersText = null;
+    if (sim?.pileOn && this.data_.px) {
+      sub.setVisible(false);
+      const style = (k: number, color: string) => ({ fontFamily: FONT, fontSize: `${Math.round((W * k) / 1080)}px`, color, fontStyle: '900' as const, stroke: '#2a1a0c', strokeThickness: Math.round((W * 8) / 1080) });
+      this.pileText = this.add.text(W / 2, H * 0.27, '', style(56, '#ffe08a')).setOrigin(0.5);
+      this.workersText = this.add.text(W / 2, H * 0.32, '', style(40, '#e0c9a6')).setOrigin(0.5);
+      this.root.add([this.pileText, this.workersText]);
+      const panel = new UpgradePanel(this, sim, L, this.data_.px, null, 10, { filter: isWorkerRow, mode: 'nest', titleKey: 'nest.workers_title', showReset: false, area: nestPanelArea(L) });
+      if (panel.rowCount > 0) {
+        this.root.add(panel.root);
+        panel.open();
+        this.panel = panel;
+      } else panel.root.destroy(true);
+      this.refreshWorkers();
+    }
+
     // 띠에서 아래로 내려가는 느낌: 아래에서 위로 올라옴
     this.root.y = H;
     this.tweens.add({ targets: this.root, y: 0, duration: 280, ease: 'Cubic.easeOut' });
+  }
+
+  update(): void {
+    this.refreshWorkers();
+    this.panel?.refresh();
+  }
+
+  /** M10 더미 양 · 지금 일개미 (마리 · 왕복 초 · 한 번에) — core 값 그대로 */
+  private refreshWorkers(): void {
+    const sim = this.data_.sim;
+    if (!sim || !this.pileText || !this.workersText) return;
+    const st = deriveStats(sim.cfg, sim.levels);
+    const trip = ((sim.cfg.economy.trip_s ?? 0) * 100) / st.workerSpeedPct;
+    this.pileText.setText(t('nest.pile', { n: sim.pile }));
+    this.workersText.setText(t('nest.workers', { n: sim.workerCount, s: trip.toFixed(1), c: sim.cfg.economy.carry_cap ?? 0 }));
   }
 
   /** BattleScene이 closeNest action을 받으면 호출 */
