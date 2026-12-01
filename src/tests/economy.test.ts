@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BattleSim, type BattleEvent } from '../core/battle';
 import { buyCheck, deriveStats, initialLevels, levelPct, upgradeCost } from '../core/economy';
 import { makeSave, parseSave } from '../core/save';
-import { has, makeConfig, runUntil } from './helpers';
+import { has, makeConfig, runUntil, pileOff } from './helpers';
 
 /** M4 강화 · 재화 · 저장 (I-12 · I-13 · H-17) — core */
 const cfg = makeConfig();
@@ -13,6 +13,7 @@ const cfg4 = makeConfig((c) => {
   c.upgrades.rows = c.upgrades.rows.filter((r) => M4_STATS.includes(r.stat));
   c.economy.carry_ants = 1;
   c.economy.carry_interval_s = 0;
+  pileOff(c); // M10 시트와 상관없이 지금 운반 길
 });
 
 describe('M4 비용 · 효과 (정수)', () => {

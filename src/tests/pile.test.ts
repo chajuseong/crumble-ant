@@ -3,7 +3,7 @@ import { type BattleEvent, type BuildingState, BattleSim } from '../core/battle'
 import type { GameConfig, UpgradeRow } from '../core/config';
 import { offlineCarry } from '../core/economy';
 import { makeSave, parseSave } from '../core/save';
-import { makeConfig, wavesOff } from './helpers';
+import { makeConfig, pileOff, wavesOff } from './helpers';
 
 /** M10 굴 앞 더미 · 일개미 왕복 (I-31 · H-92 — docs/dev.md §3-3 규칙) */
 type Ev<T extends BattleEvent['type']> = Extract<BattleEvent, { type: T }>;
@@ -25,6 +25,7 @@ const row = (upgrade_id: string, stat: UpgradeRow['stat'], per_level_pct: number
 const pileCfg = (workers = 2, cap = 20, trip = 4, extra?: (c: GameConfig) => void) =>
   makeConfig((c) => {
     Object.assign(c.economy, { workers, carry_cap: cap, trip_s: trip });
+    c.upgrades.rows = c.upgrades.rows.filter((r) => !r.stat.startsWith('worker_')); // 시트 행과 상관없이
     c.upgrades.rows.push(row('worker_count', 'worker_count', 0, 1), row('worker_speed', 'worker_speed', 10, 0), row('worker_yield', 'worker_yield', 12, 0));
     c.battle.targets!.count_max = 0;
     c.battle.strong_jump.mode = 'tap';
@@ -121,7 +122,7 @@ describe('M10 세이브 (H-92 ②)', () => {
   });
 
   it('더미 끔 = 세이브에 pile 칸 없음 (지금 모양 그대로)', () => {
-    const sim = new BattleSim(makeConfig());
+    const sim = new BattleSim(makeConfig(pileOff));
     expect('pile' in makeSave(sim)).toBe(false);
   });
 });

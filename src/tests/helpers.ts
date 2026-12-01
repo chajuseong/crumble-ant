@@ -9,6 +9,11 @@ export function wavesOff(c: GameConfig): void {
   for (const r of c.stages.rows) Object.assign(r, { wave_min: null, wave_max: null, wave_gap: null, wave_rest_s: null });
 }
 
+/** M10 더미 끔 (시트 값과 상관없이 지금 운반 길 — 운반 개미 예약 규칙을 보는 테스트) */
+export function pileOff(c: GameConfig): void {
+  Object.assign(c.economy, { workers: null, carry_cap: null, trip_s: null });
+}
+
 export function makeConfig(patch?: (c: GameConfig) => void): GameConfig {
   const c = structuredClone(fromData(RAW_DATA));
   patch?.(c);

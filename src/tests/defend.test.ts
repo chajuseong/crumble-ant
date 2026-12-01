@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { type BattleEvent, BattleSim } from '../core/battle';
 import type { GameConfig, UpgradeRow } from '../core/config';
 import { makeSave, parseSave } from '../core/save';
-import { makeConfig, wavesOff } from './helpers';
+import { makeConfig, pileOff, wavesOff } from './helpers';
 
 /** M7-E 체력 + 받치기 · 탭 길 · 운반 개미마다 돈 · 치트 (I-27 · I-28 · H-66 · H-67 · H-69 · I-30 — docs/dev.md §3-3 · §4) */
 type Patch = (c: GameConfig) => void;
@@ -45,6 +45,7 @@ const d0 = makeConfig().battle.defend!;
 /** 시트와 상관없이 꺼진 값 (A · B 시트 — C에서 시트가 켜져도 "꺼진 채" 검사는 그대로) */
 const offKeys: Patch = (c) => {
   wavesOff(c);
+  pileOff(c);
   c.battle.targets!.action = 'strike';
   c.battle.targets!.tap_route = 'zone';
   c.battle.defend!.auto_pct = 0;
@@ -350,6 +351,7 @@ describe('M7-E 운반 개미마다 돈 (I-30)', () => {
     const cfg = makeConfig((c) => {
       c.economy.carry_ants = 6;
       c.economy.carry_interval_s = 0.2;
+      pileOff(c); // M10 시트와 상관없이 운반 개미 예약
       c.buildings.rows.forEach((r) => (r.debris_reward = 65));
     });
     const sim = new BattleSim(cfg);
