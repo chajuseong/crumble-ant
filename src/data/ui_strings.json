@@ -52,7 +52,10 @@
   "nest": {
     "title": "개미굴",
     "sub": "준비 중 — 방 기능은 이번 프로토 범위 밖\n(전투는 뒤에서 계속 진행)",
-    "back": "▲ 전투로"
+    "back": "▲ 전투로",
+    "workers_title": "일개미",
+    "pile": "굴 앞 잔해 {n}",
+    "workers": "일개미 {n}마리 · 왕복 {s}초 · 한 번에 {c}"
   },
   "upgrade": {
     "title": "강화",
@@ -69,7 +72,10 @@
       "move_speed": "하강 +{a}% → +{b}%",
       "max_hp": "체력 {a} → {b}",
       "push_power": "받치는 힘 +{a}% → +{b}%",
-      "auto_defend": "자동 받치기 {a}% → {b}%"
+      "auto_defend": "자동 받치기 {a}% → {b}%",
+      "worker_count": "일개미 {a} → {b}마리",
+      "worker_speed": "빠르기 +{a}% → +{b}%",
+      "worker_yield": "재화량 +{a}% → +{b}%"
     },
     "now": {
       "attack_power": "데미지 {a}",
@@ -78,7 +84,10 @@
       "move_speed": "하강 +{a}%",
       "max_hp": "체력 {a}",
       "push_power": "받치는 힘 +{a}%",
-      "auto_defend": "자동 받치기 {a}%"
+      "auto_defend": "자동 받치기 {a}%",
+      "worker_count": "일개미 {a}마리",
+      "worker_speed": "빠르기 +{a}%",
+      "worker_yield": "재화량 +{a}%"
     }
   }
 }

@@ -216,5 +216,17 @@
     "chain_ms": 800,
     "vanish_ms": 450,
     "more_px": 56
+  },
+  "pile": {
+    "min_px": 60,
+    "max_px": 230,
+    "full_at": 3000
+  },
+  "worker": {
+    "load_px": 26
+  },
+  "nest": {
+    "dot_px": 22,
+    "dot_pile": 300
   }
 }

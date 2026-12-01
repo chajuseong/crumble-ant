@@ -127,7 +127,10 @@
     "carry_delay_s": 4,
     "carry_ants": 6,
     "carry_interval_s": 0.2,
-    "start_debris": 0
+    "start_debris": 0,
+    "workers": null,
+    "carry_cap": null,
+    "trip_s": null
   },
   "speed": {
     "levels": [

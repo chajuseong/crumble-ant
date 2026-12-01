@@ -1,6 +1,7 @@
 # 와르르 개미 — 개발 기준 문서 (단일 기준)
 
-> 문서 버전: v0.34 (2026-11-17) — **M8-W C 켬 (H-88)**: 웨이브 크게 2–3 … 4–6 · gap 0.05 · 쉼 3 · 무게 0.25 · 연쇄 +10% / 50% · 착지 = 끝 · 시드 5개 표 (강화 다 산 시각 · 연쇄 분포) · 완료 조건
+> 문서 버전: v0.35 (2026-12-01) — **M10 일개미 강화 + 굴 앞 더미 키 (꺼진 채 — I-31 · H-92)**: economy.workers · carry_cap · trip_s (빈칸 = 지금 운반 길) · stat worker_count · worker_speed · worker_yield (행은 C) · fx pile.* · worker.load_px · nest.dot_* · 문구 9 · 더미 · 왕복 규칙 · 세이브 `pile` · 연출 · 완료 조건
+> v0.34 (2026-11-17) — **M8-W C 켬 (H-88)**: 웨이브 크게 2–3 … 4–6 · gap 0.05 · 쉼 3 · 무게 0.25 · 연쇄 +10% / 50% · 착지 = 끝 · 시드 5개 표 (강화 다 산 시각 · 연쇄 분포) · 완료 조건
 > v0.33 (2026-11-17) — **M8-W 줄줄이 웨이브 키 (꺼진 채 — I-35 · H-88)**: stages 칸 wave_min · wave_max · wave_gap · wave_rest_s (빈칸) · battle.wave.* (무게 0 · 보너스 0) · fx wave.* · 문구 3 · 규칙 · 이벤트 waveStart · waveEnd · destroy chain · bonus · 연출 · 완료 조건
 > v0.32 (2026-11-13) — **M8-D 층 손맛 키 (H-85 · 읽는 코드 = B)**: floor_break 새 키 15개 (세기 · 히트스톱 · 판 2조각 · 털썩 · 이음매 먼지 · 층 칸 번쩍 · 층 금) · 값 4개 바꿈 · building_art floor_debris_file (주택 = 벽 조각 #121) · 가장 센 층 < 파괴 검사 · 연출 표 · 완료 조건
 > v0.31 (2026-11-12) — **M8 다음 건물 섞기 켬** (I-34): 스테이지 N = 지금 건물 비중 3 + N+1 건물 비중 1 · 마지막 스테이지 = 앞 건물 비중 1 · 층 1 ~ 4 그대로 · 시드 5개 표 · 단일 강화 퇴보 검사 = 건물 100채 × 시드 5개 · 3%p (H-82) · 완료 조건
@@ -209,7 +210,10 @@ art/production/ (원본) · art/game/ (게임용) — 아트가 들어올 때 �
 | economy.carry_delay_s | float | 파괴 → 재화 도착까지 (core 예약 — 평균 운반 시간: 날아감 1.0 + 집기 0.3 + 걷기 2.7초, M4 B에서 실제로 재서 맞춤) | 4.0 |
 | economy.carry_ants | int (≥ 1) | **I-30** 건물 하나 잔해 R을 나르는 개미 수 K — 양 = `floor(R ÷ K)` · 나머지 = 마지막 개미 (합 = R) · **개미 한 마리 = `deposit` 한 번** (M10에서 그대로 넓힘 — I-31). **C 6** | 6 |
 | economy.carry_interval_s | float (≥ 0) | **I-30** 개미 i (0 ~ K−1) 도착 = 파괴 + `carry_delay_s` + i × 이 값 (게임 초). **C 0.2** (측정: 0.1 · 0.2 · 0.4 = 8스테이지 25.8 · 25.8 · 25.9분 — 총액 · 경제 그대로) | 0.2 |
+| economy.workers · carry_cap · trip_s | int? · int? · float? (3칸 다 / 다 빈칸) | **M10 (I-31 · H-92) 굴 앞 더미 · 일개미 왕복** — 기본 일개미 수 N (+ 숫자 강화) · 한 번에 드는 잔해 C · 왕복 시간 T (게임 초). **빈칸 = 지금 운반 길** (`carry_ants` · `carry_delay_s` · 간격 — 파괴마다 예약) · 채우면 아래 규칙 | 빈칸 (C 5 · 20 · 4) |
 | economy.start_debris | int | 새로 시작할 때 잔해 | 0 |
+
+- **M10 더미 · 왕복 규칙 (H-92 — `economy.workers` 3칸이 채워졌을 때만)**: 파괴 → 보상 (연쇄 보너스 포함) → **굴 앞 더미 += 보상 (바로)** · 매 스텝 일개미 i = 0 … N−1 (**번호 순 · 난수 없음**): 쉬는 중 & 더미 > 0 → 짐 = `min(C, 더미)` · 더미 −= 짐 · 왕복 = `T × 100 ÷ 빠르기 %` → **왕복 절반 (굴 안 도착)** = `wallet += floor(짐 × 재화량 % ÷ 100)` · `deposit` (index = i · count = N — I-30 "+N" 그대로) → 왕복 끝 = 쉼 · N = 기본 + 숫자 강화 (산 순간 늘어남) · **더미 상한 없음 · 버리지 않음** (그림 크기만 상한) · 기절 · 후퇴 · 스테이지가 바뀌어도 그대로 · 오프라인 보상 = 자리만 (세이브 `pile` · 순수 함수 하나 — 이번엔 안 부름)
 | speed.levels | float[] | **M3-E** 배속 단계 — HUD 버튼을 누를 때마다 다음 (끝 → 처음). 첫 값 = 1 · 오름차순. **게임 시간만 빨라짐** (core는 dt만 받음 · 고정 스텝 그대로) · 고른 값은 브라우저 키 `crumble-ant.speed` (저장 형식 v1에 안 넣음 — H-28) | 1,1.5,2,3 |
 
 ### 3-4. `fx.xlsx` › fx_config → `fx_config.json` (키-값 · M2 타격 연출 — view만 읽음)
@@ -273,6 +277,9 @@ px = 1080폭 기준 (view가 프레임 폭에 비례해 줄임) · ms = 밀리�
 | floor_break.dust_count · dust_px | int · float | **M8-D** 층 이음매 먼지 (`art_config.dust_file` 재사용) — 수 · 크기 (1080폭) | 3 · 150 [가정] |
 | floor_break.pip_flash_ms · pip_pop_scale | int · float | **M8-D** 층 깨짐 표시 = HP 바 층 칸 — 잃은 칸 번쩍 · 튀어나옴 배율 · 시간 (H-85 ① — 글자 = `ui_strings fx.floor_break`가 있을 때만 · **지금 없음** · "와르르!"는 지붕만) | 260 · 1.8 [가정] |
 | floor_break.crack_at_pct · crack_lines | int[] (1 ~ 99 · 내림차순) · int | **M8-D** 층 금 — 지금 맞는 층 HP %가 이 값 이하면 한 단계씩 (50 → 1단계 · 25 → 2단계) · 단계마다 금 줄 수 · **그 층 묶음 안에 그림** (층과 같이 흔들리고 떨어짐) · 1층 건물 = `crack.steps` 그대로 | 50,25 · 3 [가정] |
+| pile.min_px · max_px · full_at | float · float · int | **M10 (H-92)** 굴 앞 더미 그림 폭 — 조금 · 상한 (1080폭) · 이 양이면 상한 (사이 = 로그 비율 · 더미 양은 상한 없음) | 60 · 230 · 3000 [가정] |
+| worker.load_px | float | **M10** 일개미가 든 짐 (잔해 조각) 크기 (1080폭) | 26 [가정] |
+| nest.dot_px · dot_pile | float · int | **M10** [굴] 버튼 점 지름 · 점을 켜는 더미 양 (또는 일개미 강화를 살 수 있을 때) | 22 · 300 [가정] |
 | wave.warn_px · warn_ms | float · int | **M8-W (H-88)** 웨이브 시작 (2채 이상) "우르르!" 글자 크기 (1080폭 · 받침 + 테두리) · 시간 | 120 · 900 [가정] |
 | wave.chain_px · chain_grow · chain_ms | float · float · int | **M8-W** "와르르 ×N" (연쇄 2부터) 글자 크기 · 연쇄 하나마다 + 비율 · 시간 | 96 · 0.12 · 800 [가정] |
 | wave.vanish_ms · more_px | int · float | **M8-W** 착지로 웨이브 끝 — 위 건물이 흩어지며 사라지는 시간 · 위쪽 "▲ +N" (화면 밖 줄 건물 수) 글자 크기 | 450 · 56 [가정] |
@@ -319,7 +326,7 @@ pivot · socket · grip = `art/game` 납품본 측정값 · draw_h · anchor · 
 |---|---|---|---|
 | upgrade_id | string (PK) | 강화 ID | attack_power |
 | name | string | 카드 이름 | 공격력 |
-| stat | enum (attack_power · attack_speed · jump_power · move_speed · **max_hp · push_power · auto_defend**) | 바꾸는 값 — 코드가 아는 것만 · 앞 4종 = 각 1행 필수 (H-17 질문 5) · **M7-E 3종 = 있으면 1행** (H-67 · I-28) | attack_power |
+| stat | enum (attack_power · attack_speed · jump_power · move_speed · **max_hp · push_power · auto_defend** · **worker_count · worker_speed · worker_yield**) | 바꾸는 값 — 코드가 아는 것만 · 앞 4종 = 각 1행 필수 (H-17 질문 5) · **M7-E 3종 = 있으면 1행** (H-67 · I-28) | attack_power |
 | per_level_pct | int (> 0 · 고정값 stat은 0) | Lv당 +% (합산) | 10 |
 | per_level_add | int (≥ 0) | **M7-E (H-67)** Lv당 +고정값 (합산) — `max_hp` (HP) · `auto_defend` (%p)만 > 0 · 이 둘은 `per_level_pct` 0 · 나머지 stat = 0 (검증) | 0 |
 | max_level | int (≥ 1) | 최대 Lv | 20 |
@@ -338,8 +345,12 @@ pivot · socket · grip = `art/game` 납품본 측정값 · draw_h · anchor · 
 | **max_hp** (M7-E) | `battle.ant.max_hp` | 기본 + `per_level_add` × Lv (정수) | 구매 = 늘어난 만큼 HP 채움 · 기절 중 = 최대만 (H-67) |
 | **push_power** (M7-E) | 받치는 힘 (`battle.defend.push_power`) | `push_power × % / 100` (lift 식 — §3-3) | — |
 | **auto_defend** (M7-E) | 자동 받치기 % (`battle.defend.auto_pct`) | 기본 + `per_level_add` × Lv (정수 %) | 최대 Lv ≤ 100% (검증) |
+| **worker_count** (M10) | 일개미 수 (`economy.workers`) | 기본 + `per_level_add` × Lv (정수 마리) | 더미 켬일 때만 효과 |
+| **worker_speed** (M10) | 일개미 왕복 (`economy.trip_s`) | `T × 100 ÷ %` (빠르기 % — 왕복이 짧아짐) | 더미 켬일 때만 |
+| **worker_yield** (M10) | 일개미가 굴에 넣는 양 | `floor(짐 × % ÷ 100)` (deposit 때) | 더미 켬일 때만 |
 
 - **M7-E 3종 행 = C에서 넣음** (A에 넣으면 B 코드 전에 세이브 · 강화 패널이 바뀜 — H-70): 체력 +10 × 7 (60 · 135% — H-67) · 받치는 힘 +8% × 10 (70 · 135%) · 자동 받치기 +3%p × 10 (80 · 140% — 쓸기: 160 · 320이면 자동 stage 8 24.6 ~ 38.2분으로 느려짐) · 패널 = 7줄 한 목록 · 5줄 넘으면 스크롤. 세이브에 없는 키 = Lv 0 → 형식 v1 그대로 · **단일 강화 퇴보 0건** (`--upgrades`)
+- **M10 일개미 3종 행 = C에서 넣음** (A에 넣으면 전투 강화 패널 · 자동 구매가 바뀜 — H-70 · H-92) · 자리 = **개미굴 화면** (전투 강화 패널 7줄 그대로) · C 시작 = 숫자 +1 × 5 (100 · 150%) · 빠르기 +10% × 5 (90 · 150%) · 재화량 +12% × 5 (100 · 160%) — 늦은 비싼 Lv는 C에서 쓸기
 
 | upgrade_id | per_level_pct · max_level | cost_base · cost_growth_pct (M5-D — 괄호 = M4) | 근거 (지시함 #3 M4 계획 ⑤ 측정) |
 |---|---|---|---|
@@ -361,7 +372,8 @@ pivot · socket · grip = `art/game` 납품본 측정값 · draw_h · anchor · 
 | toast.advance · retreat · restart · challenge · breakthrough · menu_wip | string | 토스트 | `후퇴… 스테이지 {n} 반복 · 자동 진행 OFF` |
 | menu.upgrade · equip · nest · shop | string | 하단 메뉴 | 강화 · 장비 · 굴 · 상점 |
 | fx.crumble · fx.combo · ant.down | string | 파괴 · 연타 카운트 (M2 D) · 기절 글자 | `와르르!` · `{n} HIT!` · `@ @ 기절!` |
-| nest.title · nest.sub · nest.back | string | 개미굴 화면 | 개미굴 · … · `▲ 전투로` |
+| nest.title · nest.sub · nest.back | string | 개미굴 화면 (M10: 더미 켬이면 `nest.sub` 대신 일개미 강화) | 개미굴 · … · `▲ 전투로` |
+| nest.workers_title · nest.pile · nest.workers | string | **M10 (H-92)** 개미굴 화면 일개미 칸 제목 · 더미 양 ({n}) · 지금 일개미 ({n} 마리 · {s} 왕복 초 · {c} 한 번에) | `일개미` · `굴 앞 잔해 {n}` · `일개미 {n}마리 · 왕복 {s}초 · 한 번에 {c}` |
 | hud.debris | string | HUD 보유 잔해 (M4) | `잔해 {n}` |
 | hud.speed | string | **M3-E** 배속 버튼 | `×{n}` |
 | fx.perfect · fx.timing_ok | string | **M7** 과녁 묶음 다 맞힘 · 타이밍 강점프 성공 | `PERFECT!` · `타이밍!` |
@@ -376,6 +388,7 @@ pivot · socket · grip = `art/game` 납품본 측정값 · draw_h · anchor · 
 | upgrade.fx.{stat} (4) | string | 지금 → 다음 효과 | `데미지 {a} → {b}` · `초당 {a} → {b}회` · `점프 +{a}% → +{b}%` · `하강 +{a}% → +{b}%` |
 | upgrade.now.{stat} (4) | string | MAX일 때 지금 효과만 | `데미지 {a}` … |
 | upgrade.fx · upgrade.now .{max_hp · push_power · auto_defend} | string | **M7-E** 강화 3종 효과 (행은 C) | `체력 {a} → {b}` · `받치는 힘 +{a}% → +{b}%` · `자동 받치기 {a}% → {b}%` · `체력 {a}` … |
+| upgrade.fx · upgrade.now .{worker_count · worker_speed · worker_yield} | string | **M10** 일개미 강화 3종 효과 (행은 C · 개미굴 화면) | `일개미 {a} → {b}마리` · `빠르기 +{a}% → +{b}%` · `재화량 +{a}% → +{b}%` · `일개미 {a}마리` … |
 
 - `{n}` = 숫자 자리 · `{label}` = 메뉴 이름 자리 (`toast.menu_wip`) · `{a}` · `{b}` · `{max}` = 강화 효과 · 최대 Lv — **view가 core 값으로 채움** (H-05 ⑤-4)
 
@@ -404,7 +417,7 @@ pivot · socket · grip = `art/game` 납품본 측정값 · draw_h · anchor · 
 | **targetMiss** (M7) | missesLeft | 과녁이 있는 동안 빈 곳 탭 |
 | **targetsEnd** (M7) | reason (expire · missLimit · hangEnd · perfect) | 남은 과녁 사라짐 (벌칙 없음) — expire = 수명 · missLimit = 위쪽 빈 곳 탭 miss_limit번 · hangEnd = 매달림 끝 (`end_on_hang` TRUE · 체인) / 건물 파괴 · 착지 (FALSE = 건물 단위) / **개미 착지 (공통 — H-61)** · perfect = 다 맞힘 |
 | **perfect** (M7) | — | 묶음을 다 맞힘 → 뒤이어 strike (source bonus) × `perfect_bonus_strikes` |
-| **deposit** (M4) | amount · wallet · **index · count** (M7-E) | 파괴 뒤 `economy.carry_delay_s` (+ index × `carry_interval_s`)가 지나 잔해가 굴에 도착 — wallet += amount. 후퇴 · 재시작 · 도전이 있어도 예약은 그대로. **M7-E: 운반 개미 한 마리 = 한 번** (index 0 ~ count−1 · 합 = debris_reward — I-30) |
+| **deposit** (M4) | amount · wallet · **index · count** (M7-E) | 파괴 뒤 `economy.carry_delay_s` (+ index × `carry_interval_s`)가 지나 잔해가 굴에 도착 — wallet += amount. 후퇴 · 재시작 · 도전이 있어도 예약은 그대로. **M7-E: 운반 개미 한 마리 = 한 번** (index 0 ~ count−1 · 합 = debris_reward — I-30) · **M10 더미 켬**: 일개미 i가 왕복 절반 (굴 안)에 닿을 때 — amount = floor(짐 × 재화량 %) · index = 일개미 번호 · count = 지금 일개미 수 (이벤트 모양 그대로) |
 | **upgrade** (M4) | id · level · cost · wallet | 강화 구매 성공. 데미지 · 타격 간격 = 다음 타격부터, 점프력 · 이동속도 = 다음 점프부터 · **M7-E 체력 = 바로 (HP + 늘어난 만큼 · 기절 중 = 최대만) · 받치는 힘 · 자동 받치기 = 다음 받치기 · 다음 매달림부터** |
 
 **view → core 입력 계약 (InputRouter action)**: strongJump · challenge · menu{id} · openNest{via: tap / swipe_down / button} · closeNest{via: button / swipe_up}
@@ -413,7 +426,7 @@ pivot · socket · grip = `art/game` 납품본 측정값 · draw_h · anchor · 
 - **M7-E 치트 (`?cheat` · [프로토만])**: core 입력 `setCheat({ autoDefendPct, pushMult, weightMult, infiniteHp })` · `addDebrisCheat(n)` — `setTimeScale`처럼 시트 값을 덮기만 (끄면 시트 값) · 세이브 안 함 · 목록 = §6
 - **M7-E 탭 길 (`tap_route` state)**: `tapBattle` = 과녁 살아 있음 → 과녁 (화면 어디든) · 없음 → 링 기회 · 없음 + `tap_max_y` 위 → 무시
 
-**저장 (M4 — 형식 v1, H-17 ③)**: 키 `crumble-ant.save` · `{ v: 1, debris, upgrades: {upgrade_id: Lv}, stage, auto_advance }`. 만들기 · 검증 · 버전 변환 = `src/core/save.ts` (읽고 쓰기는 view). 저장 시점 = deposit · upgrade · stageStart · 화면을 떠날 때 (1초에 한 번 이하). 도전 중 = 도전 전 스테이지 · auto_advance OFF로. 운반 중 잔해는 저장 안 함 [프로토만] · **M7-E: 운반 개미가 여럿이면 deposit 저장 = 마지막 개미 (index = count − 1)일 때만** (I-30). 못 읽으면 새로 시작 + 원본을 `crumble-ant.save.bad`로. 시간 기록 없음
+**저장 (M4 — 형식 v1, H-17 ③)**: 키 `crumble-ant.save` · `{ v: 1, debris, upgrades: {upgrade_id: Lv}, stage, auto_advance }`. 만들기 · 검증 · 버전 변환 = `src/core/save.ts` (읽고 쓰기는 view). 저장 시점 = deposit · upgrade · stageStart · 화면을 떠날 때 (1초에 한 번 이하). 도전 중 = 도전 전 스테이지 · auto_advance OFF로. 운반 중 잔해는 저장 안 함 [프로토만] · **M10 (H-92): 선택 칸 `pile` = 굴 앞 더미 + 일개미가 든 짐 (새로고침에 안 잃음 · 옛 세이브 = 0 · 버전 v1 그대로)** · **M7-E: 운반 개미가 여럿이면 deposit 저장 = 마지막 개미 (index = count − 1)일 때만** (I-30). 못 읽으면 새로 시작 + 원본을 `crumble-ant.save.bad`로. 시간 기록 없음
 
 **히트스톱 (M2 A)**: view가 그 시간 동안 `sim.update`를 부르지 않는다 (core 시계를 통째로 멈춤 — H-10 ⑥-1). 결과는 게임 시간 기준이라 그대로, 벽시계로만 늦어짐. 방치 · 오프라인 보상이 생기면 게임 시간 기준으로 계산
 
@@ -467,6 +480,9 @@ pivot · socket · grip = `art/game` 납품본 측정값 · draw_h · anchor · 
 | **M8-W** 와르르 ×N (H-88) | destroy (chain ≥ 2) | 0.8초 | "와르르!" 대신 "와르르 ×N" (연쇄마다 커짐) · 보너스 잔해는 운반 숫자에 합쳐짐 | `fx_config` wave.chain_* · `fx.wave_chain` |
 | **M8-W** 웨이브 끝 (착지) (H-88) | waveEnd (landed) | 0.45초 | 위 건물들이 좌우로 흩어지며 흐려져 사라짐 (잔해 없음 · 깬 수 아님) | `fx_config` wave.vanish_ms |
 | **M7-E** 운반 개미마다 +N | deposit (index · count) | 운반 팝업 0.8초 | 개미마다 "+N" · HUD 잔해 톡 (I-30) · 조각 수 = core count · 배경 행렬 = 빈손 그대로 · 소리 = 이번엔 안 함 (제안만) | `economy.carry_*` · `strip.popup_*` |
+| **M10** 굴 앞 더미 (H-92) | 매 프레임 core `pile` | — | 굴 입구 앞 잔해 더미 그림 (조각 쌓기) · 폭 = `pile.min_px` ~ `max_px` (로그 · `full_at`에서 상한) · 0이면 없음 · 더미 켬에서만 | `fx_config` pile.* |
+| **M10** 일개미 왕복 (H-92) | 매 프레임 core `workers` (왕복 진행 · 짐) | 왕복 = core 시간 | 일개미 N마리 = core 상태 그대로 그림 (더미 ↔ 굴 · 짐 = 잔해 조각 `worker.load_px` · 빈손) · view가 따로 안 셈 · 도착 "+N" · HUD 톡 그대로 (I-30) · 꺼진 채 = 지금 띠 행렬 그대로 | `fx_config` worker.load_px |
+| **M10** [굴] 점 · 개미굴 일개미 칸 (H-92) | 매 프레임 (더미 · 지갑 · Lv) | — | [굴] 버튼 오른쪽 위 점 (일개미 강화를 살 수 있거나 더미 ≥ `nest.dot_pile`) · 개미굴 화면 = 일개미 강화 3줄 (전투 강화 패널과 같은 줄 모양) + 더미 양 + 지금 일개미 | `fx_config` nest.dot_* · `nest.*` · `upgrade.*.worker_*` |
 | **M7** [FX] 토글 | ([FX] 패널) | — | "M7 과녁 · 타이밍 원" — 끄면 그림만 안 보임 (판정은 그대로 — 테스트용) | — |
 | **M3-E** 배속 버튼 · 가벼운 연출 | (HUD 오른쪽 아래 [×1]) · 배속 ≥ 2 | — | 누를 때마다 ×1 → ×1.5 → ×2 → ×3 → ×1. ×2 이상: 일반 타격 멈춤 · 흔들림 끔 · 일반 타격음 3타에 1번 · 공격 모션 최소 33ms | `speed.levels` · `fx_config` speed_fx.* · motion.strike.min_wall_ms · `hud.speed` |
 | **M3-C** [FX] 모션 토글 | ([FX] 패널) | — | 끄면 M3 모습 (팔 찌르기 트윈 · 점프 늘어남) | — (테스트 빌드 확인용) |
@@ -510,3 +526,4 @@ pivot · socket · grip = `art/game` 납품본 측정값 · draw_h · anchor · 
 | M8 | 층 건물 + 섞어 나오기 (I-25 · H-62) | ① A · B = 지금 그대로 (풀 = 지금 건물 · 1층 · 흔들기 · 연달아 0 → measure · `--upgrades` · `--touch` · `--defend` diff 0) ② 테스트 (core): 층 HP 나눔 (합 = HP · 나머지 1층) · 아래층부터 · 넘친 데미지 버림 · floorBreak · 지붕 = destroy · 착지 = 남은 층 합 · 풀 비중 · 층수 범위 · 고를 게 없으면 안 뽑음 · 흔들기 범위 · 연달아 · 같은 시드 = 같은 결과 ③ **C 측정 (H-81 — ✅ · 시드 5개 평균 + 가장 느린 시드)**: 자동 stage 8 **23.9 / 23.6분** ✅ (가장 느린 시드 25.4 ≤ 30) · **맞으며 깬 판 자동 17%** ✅ (≥ 10 · 손 6%) · 후퇴 자동 15.6 · 손 1.2 ✅ (< 20 · < 3) · 버려진 데미지 8% ✅ (≤ 10) · 층당 타수 5.5 · 손 ÷ 자동 3.3배 ✅ · 체인 셋째 54% ✅ · 층수 1 / 2 / 3 / 4 = 27 / 22 / 26 / 25% · 연타 강점프 0 (`--defend --seeds 5` · `--floors`) ③-2 **다음 건물 섞기 (I-34)**: 자동 stage 8 **22.7 / 20.9분** ✅ (가장 느린 시드 24.3 ≤ 30) · 맞으며 깬 판 자동 15% ✅ (손 6%) · 후퇴 자동 15.2 · 손 1.2 ✅ · 버려진 데미지 9% ✅ · 층당 타수 5.2 · 손 ÷ 자동 3.3배 ✅ · 체인 셋째 53% ✅ · 층수 1 / 2 / 3 / 4 = 23 / 24 / 24 / 29% · **단일 강화 퇴보 0건** (H-82 기준) ④ 화면 컷 (실제 플레이 순서 — 쌓기 주택 · 자르기 · 층 깨짐 · 위층 내려앉음 · HP 바 층 칸 · 키 큰 건물 HUD) · smoke ⑤ 이 문서 §3 · §4 · §5 · §7 | A `fe0a750` (PR #111) · seeds `98fe340` (PR #112) · B `9115f0b` (PR #113) |
 | M8-D | 층 손맛 (H-84 · H-85) — view · fx만 | ① A (키 · 칸) = core · measure 4종 diff 0 · 새 키 · 칸은 읽는 코드 없음 (B) — 지금 층 깨짐 연출이 읽는 값 3개만 화면이 조금 바뀜 (흔들림 0.09 → 0.12초 · 조각 4 → 6 · 내려앉음 0.12 → 0.11초) ② B: **core 안 바뀜** — measure 기본 · `--upgrades` · `--defend --seeds 5` · `--floors` = main과 diff 0 · 테스트 (view 순수 함수): 층 금 단계 (경계값) · 층 세기 (k = 1 · 2 · 3) · 가장 센 층 < 파괴 (시트 값) · 층 파편 그림 고르기 (칸 → 건물 파편 → 도형) ③ 화면 컷 (실제 플레이 순서 · L-04): 주택 3층 (쌓기) 금 1 → 2단계 → 1층 판 2조각 → 털썩 (눌림 · 튐) → 2층 (더 셈) → 지붕 큰 와르르 · 자르기 (빵집) · 도형 각 1 · ×1 · ×3 ④ test · typecheck · data:check · build · smoke ⑤ 이 문서 §3-4 · §3-5 · §5 · §7 | A `plan/m8d-keys` · B `m8d-floor-feel` |
 | M8-W | 줄줄이 웨이브 (I-35 · H-88) — 건물 줄 · 받치기 무게 합침 · 웨이브 연쇄 보너스 · 착지 = 웨이브 끝 | ① A (키 · 칸 꺼진 채) · B (core · view) = 지금 그대로 (measure 기본 · `--upgrades` · `--defend --seeds 5` · `--floors` diff 0) ② 테스트 (core): 줄 자리 (gap) · 맨 아래 깨짐 → 다음이 바로 맨 아래 · 착지 = 웨이브 끝 (위 사라짐 · 깬 수 아님) · 무게 합 lift · 연쇄 수 · 보너스 정수 · 상한 · 웨이브 크기 난수 (spawn 스트림 · 고를 게 없으면 안 뽑음) · 클리어 · 후퇴 = 줄 비움 · 꺼진 채 = 이벤트 · 시각 같음 ③ **C 측정 (시드 5개 · H-79 — ✅)**: 자동 st 8 **22.4 / 23.9분** ✅ (가장 느린 시드 26.5 ≤ 30) · **손 맞으며 깬 판 10 ~ 11%** ✅ (≥ 10) · **손 후퇴 4.8 ~ 5.8** ✅ (> 1) · 손 ÷ 자동 2.7 ~ 2.8배 ✅ · 체인 셋째 73 ~ 75% ✅ (≥ 40) · 강화 다 산 시각 자동 32분 · 손 18.6분 (끔 37 · 27) · 연쇄 평균 손 3.3 (최대 6) · `--upgrades` 퇴보 0건 (`--defend --seeds 5` · `--floors` · `--upgrades`) ④ 화면 컷 (실제 플레이 순서): 우르르! → 줄 → 연쇄 ×2 · ×3 → 착지로 웨이브 끝 → 숨 고르기 · ×1 · ×3 · smoke ⑤ 이 문서 §3 · §4 · §5 · §7 | A `plan/m8w-keys` · B `m8w-stack` · C `plan/m8w-on` |
+| M10 | 일개미 강화 + 굴 앞 더미 (I-31 · H-92) | ① A (키 · 문구 · 꺼진 채) · B (core · view) = 지금 그대로 (measure 기본 · `--upgrades` · `--defend --seeds 5` · `--floors` diff 0) ② 테스트 (core): 더미 += 보상 · 번호 순 왕복 · 짐 = min(C, 더미) · 왕복 절반 deposit (floor · 재화량 %) · 빠르기 % 왕복 · 숫자 강화 = 바로 한 마리 더 · 더미 버리지 않음 (기절 · 후퇴) · 세이브 `pile` (짐 포함 · 옛 세이브 = 0) · 꺼진 채 = 이벤트 · 시각 같음 ③ **C 측정 (시드 5개)**: 자동 st 8 20 ~ 27 · 가장 느린 시드 ≤ 30 · 손 맞으며 깬 판 ≥ 10% · 손 후퇴 > 1 · 수동 > 자동 · **더미 300 처음 ≥ 스테이지 4** · 강화 다 산 시각 표 · 더미 ≥ 300 시간 ④ 화면 컷 (실제 플레이 순서 — 전투 → [굴] 점 → 개미굴 화면 강화 → 돌아옴 · 띠 더미 작음 → 큼 · 일개미 빈손 / 짐 · "+N") · smoke ⑤ 이 문서 §3 · §4 · §5 · §7 | A `plan/m10-keys` · B `m10-pile` · C `plan/m10-on` |
