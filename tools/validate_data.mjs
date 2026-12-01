@@ -226,7 +226,7 @@ const UI_KEYS = [
 const UPGRADE_STATS_REQUIRED = ["attack_power", "attack_speed", "jump_power", "move_speed"];
 const UPGRADE_STATS = [...UPGRADE_STATS_REQUIRED, "max_hp", "push_power", "auto_defend", "worker_count", "worker_speed", "worker_yield"]; // M10 일개미 (H-92)
 // 고정 +값 stat (per_level_add > 0 · per_level_pct 0) — 나머지는 % (per_level_pct > 0 · per_level_add 0)
-const UPGRADE_ADD_STATS = ["max_hp", "auto_defend"];
+const UPGRADE_ADD_STATS = ["max_hp", "auto_defend", "worker_count"]; // M10 일개미 숫자 = +마리 (H-92)
 /** C# int 상한 (Unity 이식 — 비용이 넘치면 안 됨) */
 const INT32_MAX = 2147483647;
 /** 정수 반복 비용 (src/core/economy.ts와 같은 식): Lv 0 → 1 = base, 다음 = floor(이전 × growth / 100) */
