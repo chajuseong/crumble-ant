@@ -5,7 +5,7 @@ import type { Band } from '../core/layout';
 import { COLOR, FONT } from './theme';
 
 /** M10 굴 앞 더미 자리 = 띠 폭 × 이 값 (모양 상수 — 굴 입구 왼쪽 · 일개미가 왕복하는 길) */
-const PILE_X_RATIO = 0.62;
+const PILE_X_RATIO = 0.8; // 메뉴 버튼 오른쪽 · 굴 입구 왼쪽 (버튼에 안 가림)
 const lerp = (a: number, b: number, t: number) => a + (b - a) * Math.min(1, Math.max(0, t));
 
 interface Worker {
@@ -160,7 +160,7 @@ export class StripView {
       if (pw > 0) {
         const g = this.scene.add.graphics();
         const h = pw * 0.42;
-        const base = this.laneY + this.size * 0.3;
+        const base = this.band.top + this.size * 0.15; // 지면 위 둔덕 (띠 위쪽 — 메뉴 버튼에 안 가림)
         // 잔해 조각 쌓기 (아래가 넓은 둔덕) — 자리 = 고정 씨앗 (프레임마다 안 흔들림)
         const rows = Math.max(1, Math.round(h / (this.size * 0.28)));
         for (let r = 0; r < rows; r++) {
