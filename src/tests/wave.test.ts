@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { type BattleEvent, type BuildingState, BattleSim } from '../core/battle';
 import type { GameConfig, StageRow } from '../core/config';
 import { RAW_DATA } from '../view/gameData';
-import { makeConfig } from './helpers';
+import { makeConfig, pileOff } from './helpers';
 
 /** M8-W 줄줄이 웨이브 (I-35 · H-88 — docs/dev.md §3-2 규칙 · §4) */
 type Ev<T extends BattleEvent['type']> = Extract<BattleEvent, { type: T }>;
@@ -20,6 +20,7 @@ const inner = (sim: BattleSim) => sim as unknown as Inner;
 const cfgWave = (wave: Partial<StageRow>, extra?: (c: GameConfig) => void) =>
   makeConfig((c) => {
     Object.assign(c.stages.rows[0]!, { buildings_to_clear: 20, wave_min: null, wave_max: null, wave_gap: 0, wave_rest_s: null, ...wave }); // 시트 값과 상관없이
+    pileOff(c); // M10 운반 = 지금 길 (연쇄 보너스가 운반에 합쳐지는지 봄)
     c.stages.pool = c.stages.rows.map((r) => ({ stage: r.stage, building_id: r.building_id, weight: 1, floors_min: 1, floors_max: 1 }));
     c.battle.wave = { weight_coef: 0, chain_bonus_pct: 10, chain_bonus_cap_pct: 50, land_ends_wave: true };
     c.battle.targets!.count_max = 0;

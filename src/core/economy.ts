@@ -40,6 +40,10 @@ export interface BattleStats {
   pushPct: number;
   /** M7-E 자동 받치기 %p — battle.defend.auto_pct + 이 값 */
   autoDefendAdd: number;
+  /** M10 일개미 숫자 + (마리) · 빠르기 % (100 = 그대로) · 재화량 % (100 = 그대로) */
+  workerAdd: number;
+  workerSpeedPct: number;
+  workerYieldPct: number;
 }
 
 export function deriveStats(cfg: GameConfig, levels: Levels): BattleStats {
@@ -68,6 +72,9 @@ export function deriveStats(cfg: GameConfig, levels: Levels): BattleStats {
     hpAdd: add('max_hp'),
     pushPct: pct('push_power'),
     autoDefendAdd: add('auto_defend'),
+    workerAdd: add('worker_count'),
+    workerSpeedPct: pct('worker_speed'),
+    workerYieldPct: pct('worker_yield'),
   };
 }
 
@@ -81,4 +88,16 @@ export function buyCheck(cfg: GameConfig, levels: Levels, wallet: number, id: st
   if (level >= row.max_level) return { result: 'max', cost: null, level };
   const cost = upgradeCost(row, level);
   return { result: wallet >= cost ? 'ok' : 'short', cost, level };
+}
+
+/**
+ * M10 오프라인 자리만 (H-92 ⑥ — 이번엔 안 부름): 자리 비운 seconds 동안 일개미가 더미에서 나르는 양 (정수 · floor).
+ * 한 왕복 = trip × 100 ÷ 빠르기 % · 한 번에 cap · workers마리 → 나른 양 = min(더미, floor(seconds ÷ 왕복) × cap × workers)
+ * 굴에 들어가는 양 = floor(나른 양 × 재화량 % ÷ 100) (일개미마다 floor하는 실제 흐름과 몇 잔해 다를 수 있음 — 오프라인용 어림)
+ */
+export function offlineCarry(pile: number, seconds: number, workers: number, cap: number, tripS: number, speedPct = 100, yieldPct = 100): { carried: number; deposit: number; left: number } {
+  const trip = (tripS * 100) / speedPct;
+  const trips = trip > 0 ? Math.floor(seconds / trip) : 0;
+  const carried = Math.max(0, Math.min(pile, trips * cap * workers));
+  return { carried, deposit: Math.floor((carried * yieldPct) / 100), left: pile - carried };
 }

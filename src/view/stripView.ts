@@ -1,7 +1,12 @@
 import Phaser from 'phaser';
+import type { WorkerState } from '../core/battle';
 import type { StripConfig } from '../core/config';
 import type { Band } from '../core/layout';
 import { COLOR, FONT } from './theme';
+
+/** M10 굴 앞 더미 자리 = 띠 폭 × 이 값 (모양 상수 — 굴 입구 왼쪽 · 일개미가 왕복하는 길) */
+const PILE_X_RATIO = 0.8; // 메뉴 버튼 오른쪽 · 굴 입구 왼쪽 (버튼에 안 가림)
+const lerp = (a: number, b: number, t: number) => a + (b - a) * Math.min(1, Math.max(0, t));
 
 interface Worker {
   root: Phaser.GameObjects.Container;
@@ -31,6 +36,12 @@ export class StripView {
   private readonly laneY: number;
   private readonly size: number;
   private ambientTimer = 0;
+  // ── M10 굴 앞 더미 · 일개미 왕복 (더미 켬일 때만 — core 상태를 그리기만) ──
+  private pileMode = false;
+  private pileG: Phaser.GameObjects.Graphics | null = null;
+  private pileW = -1;
+  private readonly pileAnts: { root: Phaser.GameObjects.Container; load: Phaser.GameObjects.Rectangle }[] = [];
+  private bob = 0;
 
   constructor(scene: Phaser.Scene, cfg: StripConfig, band: Band, width: number) {
     this.scene = scene;
@@ -115,9 +126,79 @@ export class StripView {
     this.spawnWorker(sx, amount, true);
   }
 
+  /** M10 굴 앞 더미 자리 (일개미가 여기서 굴까지 왕복 · 모양 상수 = 띠 폭 비율) */
+  get pileX(): number {
+    return this.width * PILE_X_RATIO;
+  }
+
+  get laneTop(): number {
+    return this.laneY;
+  }
+
+  /** M10 더미 켬 = 배경 행렬 · 파괴 때 운반 개미 대신 core 일개미 (H-92) */
+  setPileMode(on: boolean): void {
+    if (this.pileMode === on) return;
+    this.pileMode = on;
+    if (on) {
+      for (const w of this.workers) w.root.destroy(true);
+      this.workers.length = 0;
+    }
+  }
+
+  /**
+   * M10 더미 · 일개미 그리기 — amount = core pile · workers = core 일개미 (왕복 진행 = 자리 · 짐 = 굴에 넣기 전)
+   * 더미 폭 = min ~ max (로그 · full_at에서 상한 · 모양 상수 아님 = fx 데이터) · px = 1080폭 → 화면
+   */
+  syncPile(amount: number, workers: readonly WorkerState[], fx: { min_px: number; max_px: number; full_at: number; load_px: number }, k: number, dt: number): void {
+    if (!this.pileMode) return;
+    const ratio = amount <= 0 ? 0 : Math.min(1, Math.log(1 + amount) / Math.log(1 + fx.full_at));
+    const pw = amount <= 0 ? 0 : Math.round((fx.min_px + (fx.max_px - fx.min_px) * ratio) * k);
+    if (pw !== this.pileW) {
+      this.pileW = pw;
+      this.pileG?.destroy();
+      this.pileG = null;
+      if (pw > 0) {
+        const g = this.scene.add.graphics();
+        const h = pw * 0.42;
+        const base = this.band.top + this.size * 0.15; // 지면 위 둔덕 (띠 위쪽 — 메뉴 버튼에 안 가림)
+        // 잔해 조각 쌓기 (아래가 넓은 둔덕) — 자리 = 고정 씨앗 (프레임마다 안 흔들림)
+        const rows = Math.max(1, Math.round(h / (this.size * 0.28)));
+        for (let r = 0; r < rows; r++) {
+          const rw = pw * (1 - r / (rows + 0.5));
+          const n = Math.max(1, Math.round(rw / (this.size * 0.36)));
+          for (let i = 0; i < n; i++) {
+            const cx = this.pileX - rw / 2 + (rw / n) * (i + 0.5) + (((r * 31 + i * 17) % 7) - 3) * 1.5;
+            const cy = base - (h / rows) * (r + 0.5);
+            g.fillStyle(COLOR.crumb, 1).fillRect(cx - this.size * 0.17, cy - this.size * 0.12, this.size * 0.34, this.size * 0.24);
+            g.lineStyle(3, COLOR.groundLine, 1).strokeRect(cx - this.size * 0.17, cy - this.size * 0.12, this.size * 0.34, this.size * 0.24);
+          }
+        }
+        this.layer.add(g);
+        this.pileG = g;
+      }
+    }
+    // 일개미 = core 수만큼 (번호 순)
+    while (this.pileAnts.length < workers.length) {
+      const a = this.makeAnt(true);
+      this.pileAnts.push(a);
+    }
+    this.bob += dt * 14;
+    workers.forEach((w, i) => {
+      const a = this.pileAnts[i]!;
+      const idle = w.t <= 0;
+      const frac = idle ? 0 : 1 - w.t / Math.max(1e-6, w.trip);
+      const go = frac < 0.5;
+      const x = idle ? this.pileX - this.size * (0.9 + 0.35 * (i % 4)) : go ? lerp(this.pileX, this.burrowX, frac * 2) : lerp(this.burrowX, this.pileX, (frac - 0.5) * 2);
+      a.root.setPosition(x, this.laneY - (idle ? 0 : Math.abs(Math.sin(this.bob + i)) * this.size * 0.08));
+      a.root.setScale(idle || go ? 1 : -1, 1); // 돌아올 땐 왼쪽을 봄
+      const carrying = !idle && !w.dropped;
+      a.load.setVisible(carrying).setSize((fx.load_px * k), (fx.load_px * k) * 0.7);
+    });
+  }
+
   update(dt: number): void {
     this.ambientTimer -= dt;
-    if (this.ambientTimer <= 0) {
+    if (!this.pileMode && this.ambientTimer <= 0) {
       this.ambientTimer = this.cfg.ambient_spawn_interval_s;
       this.spawnWorker(-this.size, 0, false); // M4: 배경 행렬은 재화 없음 · 숫자 팝업 없음 (H-17 질문 3)
     }
@@ -136,8 +217,16 @@ export class StripView {
   }
 
   private spawnWorker(x: number, amount: number, carrying: boolean): void {
+    if (this.pileMode) return; // M10 더미 켬 = core 일개미만
+    const { root } = this.makeAnt(carrying);
+    root.x = x;
+    this.workers.push({ root, amount, phase: Math.random() * Math.PI });
+  }
+
+  /** 일개미 그림 하나 (몸 · 다리 · 짐) */
+  private makeAnt(carrying: boolean): { root: Phaser.GameObjects.Container; load: Phaser.GameObjects.Rectangle } {
     const s = this.size;
-    const root = this.scene.add.container(x, this.laneY);
+    const root = this.scene.add.container(0, this.laneY);
     // 몸 (머리 · 가슴 · 배) + 다리 느낌의 선
     const g = this.scene.add.graphics();
     g.lineStyle(4, COLOR.worker, 1);
@@ -155,7 +244,7 @@ export class StripView {
     load.setStrokeStyle(3, COLOR.groundLine);
     root.add(load);
     this.layer.add(root);
-    this.workers.push({ root, amount, phase: Math.random() * Math.PI });
+    return { root, load };
   }
 
   /** 굴 입구 "+N" — M4부터 core deposit(실제 재화 도착) 때 장면이 부름 */

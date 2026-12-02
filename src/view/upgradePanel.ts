@@ -27,6 +27,26 @@ interface Card {
   btnX: number;
 }
 
+/** M10 (H-92) 패널 모양 — 전투 강화 (기본) · 개미굴 일개미 강화 (filter · mode nest · 자리) */
+export interface PanelOptions {
+  /** 보일 행 (기본 = 전부) */
+  filter?: (row: UpgradeRow) => boolean;
+  /** 버튼 입력 모드 (기본 upgrade) */
+  mode?: 'upgrade' | 'nest';
+  titleKey?: string;
+  showReset?: boolean;
+  /** 패널 위 · 높이 (화면 px · 기본 = 전투 구역 아래 55%) */
+  area?: { top: number; h: number };
+  /** 그리기 없이 버튼만 (BattleScene이 입력 · NestScene이 그림 — 같은 자리) */
+  hidden?: boolean;
+}
+
+/** M10 일개미 강화 stat (개미굴 화면 — 전투 강화 패널에서 뺌) */
+export const isWorkerRow = (row: UpgradeRow): boolean => row.stat === 'worker_count' || row.stat === 'worker_speed' || row.stat === 'worker_yield';
+
+/** M10 개미굴 화면 일개미 강화 패널 자리 (BattleScene 입력 · NestScene 그림이 같은 값을 씀 — 모양 상수) */
+export const nestPanelArea = (L: Layout): { top: number; h: number } => ({ top: L.battle.top + L.battle.height * 0.36, h: L.battle.height * 0.44 });
+
 export class UpgradePanel {
   readonly root: Phaser.GameObjects.Container;
   private readonly cards: Card[] = [];
@@ -48,30 +68,34 @@ export class UpgradePanel {
     private readonly sim: BattleSim,
     L: Layout,
     px: (n: number) => number,
-    router: InputRouter,
+    router: InputRouter | null,
     depth: number,
+    private readonly opts: PanelOptions = {},
   ) {
+    const mode = opts.mode ?? 'upgrade';
     const x = px(30);
     const w = L.width - px(60);
     const bottom = L.strip.top - px(16);
-    const h = L.battle.height * PANEL_H_RATIO;
-    this.top = bottom - h;
+    const h = opts.area?.h ?? L.battle.height * PANEL_H_RATIO;
+    this.top = opts.area?.top ?? bottom - h;
     this.root = scene.add.container(0, 0).setDepth(depth).setVisible(false);
     const bg = scene.add.rectangle(x, this.top, w, h, COLOR.hudBg, 0.96).setOrigin(0).setStrokeStyle(px(4), 0xffffff, 0.35);
     this.root.add(bg);
-    router.addBlocker('upgrade', { x, y: this.top, w, h }); // CA-003: 패널 안 빈 곳 탭 = 무시 (바깥만 닫기)
+    if (mode === 'upgrade') router?.addBlocker('upgrade', { x, y: this.top, w, h }); // CA-003: 패널 안 빈 곳 탭 = 무시 (바깥만 닫기)
     const headH = h * 0.13;
     const footH = h * 0.1;
     const font = (size: number, color: string = COLOR.hudText) => ({ fontFamily: FONT, fontSize: `${Math.round(size)}px`, color, fontStyle: '900' as const });
-    this.root.add(scene.add.text(x + px(28), this.top + headH / 2, t('upgrade.title'), font(headH * 0.48)).setOrigin(0, 0.5));
+    this.root.add(scene.add.text(x + px(28), this.top + headH / 2, t(opts.titleKey ?? 'upgrade.title'), font(headH * 0.48)).setOrigin(0, 0.5));
     this.debris = scene.add.text(x + w * 0.42, this.top + headH / 2, '', font(headH * 0.38, COLOR.popup)).setOrigin(0, 0.5);
     this.root.add(this.debris);
     const closeW = headH * 1.1;
     const closeX = x + w - closeW / 2 - px(14);
-    this.root.add(scene.add.text(closeX, this.top + headH / 2, t('upgrade.close'), font(headH * 0.5)).setOrigin(0.5));
-    router.addButton({ id: 'upgrade:close', rect: { x: closeX - closeW / 2, y: this.top, w: closeW, h: headH }, mode: 'upgrade', action: { type: 'closeUpgrade', via: 'button' }, enabled: () => this.openFlag, priority: 30 });
+    if (mode === 'upgrade') {
+      this.root.add(scene.add.text(closeX, this.top + headH / 2, t('upgrade.close'), font(headH * 0.5)).setOrigin(0.5));
+      router?.addButton({ id: 'upgrade:close', rect: { x: closeX - closeW / 2, y: this.top, w: closeW, h: headH }, mode: 'upgrade', action: { type: 'closeUpgrade', via: 'button' }, enabled: () => this.openFlag, priority: 30 });
+    }
 
-    const rows = sim.cfg.upgrades.rows;
+    const rows = sim.cfg.upgrades.rows.filter((r) => (opts.filter ? opts.filter(r) : true));
     const gap = px(14);
     const cardsH = h - headH - footH;
     const shown = Math.max(1, Math.min(rows.length, VISIBLE_ROWS));
@@ -117,12 +141,17 @@ export class UpgradePanel {
       this.rects.push({ y0: rect.y, rect });
       // 스크롤로 가려진 버튼 · 끌던 손가락 = 구매 안 함
       const visible = () => rect.y >= listTop - 1 && rect.y + bh <= listTop + cardsH + 1;
-      router.addButton({ id: `upgrade:${row.upgrade_id}`, rect, mode: 'upgrade', action: { type: 'buyUpgrade', id: row.upgrade_id }, enabled: () => this.openFlag && !this.dragged && visible(), priority: 30 });
+      router?.addButton({ id: `${mode}:${row.upgrade_id}`, rect, mode, action: { type: 'buyUpgrade', id: row.upgrade_id }, enabled: () => this.openFlag && !this.dragged && visible(), priority: 30 });
     });
     const footY = this.top + h - footH / 2;
-    this.resetText = scene.add.text(x + w / 2, footY, '', font(footH * 0.34, '#9a8f80')).setOrigin(0.5);
+    this.resetText = scene.add.text(x + w / 2, footY, '', font(footH * 0.34, '#9a8f80')).setOrigin(0.5).setVisible(opts.showReset ?? true);
     this.root.add(this.resetText);
-    router.addButton({ id: 'upgrade:reset', rect: { x: x + w * 0.3, y: footY - footH / 2, w: w * 0.4, h: footH }, mode: 'upgrade', action: { type: 'resetSave' }, enabled: () => this.openFlag, priority: 30 });
+    if (opts.showReset ?? true) router?.addButton({ id: 'upgrade:reset', rect: { x: x + w * 0.3, y: footY - footH / 2, w: w * 0.4, h: footH }, mode: 'upgrade', action: { type: 'resetSave' }, enabled: () => this.openFlag, priority: 30 });
+  }
+
+  /** 보이는 행 수 (0이면 패널을 안 씀) */
+  get rowCount(): number {
+    return this.cards.length;
   }
 
   /** M7-E 목록 스크롤 — 카드 · 버튼 자리를 같이 옮김 */
@@ -138,6 +167,7 @@ export class UpgradePanel {
 
   open(): void {
     this.openFlag = true;
+    if (this.opts.hidden) return; // M10 입력만 (그림 = NestScene)
     this.root.setVisible(true).setY(this.scene.scale.height - this.top);
     this.scene.tweens.add({ targets: this.root, y: 0, duration: 220, ease: 'Quad.easeOut' }); // dev.md §5 "0.22초 올라옴"
     this.refresh();
@@ -210,6 +240,8 @@ export class UpgradePanel {
         return String(this.sim.cfg.battle.ant.max_hp + st.hpAdd);
       case 'auto_defend':
         return String((this.sim.cfg.battle.defend?.auto_pct ?? 0) + st.autoDefendAdd);
+      case 'worker_count':
+        return String((this.sim.cfg.economy.workers ?? 0) + st.workerAdd);
       default:
         return String(levelPct(row, lv) - 100);
     }

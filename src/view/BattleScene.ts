@@ -21,7 +21,8 @@ import { floorHitstopMs, floorScale, floorShake } from './floorFeel';
 import { dropsChunks, hitstopMs, impactScale, type StrikeKind, strikeKind } from './hitFeel';
 import { hitSoundTurn, lightFx, loadSpeed, nextSpeed, saveSpeed } from './speed';
 import { SaveWriter } from './saveStore';
-import { UpgradePanel } from './upgradePanel';
+import { isWorkerRow, nestPanelArea, UpgradePanel } from './upgradePanel';
+import { buyCheck } from '../core/economy';
 import { Sfx } from './sfx';
 import type { NestScene } from './NestScene';
 
@@ -135,6 +136,9 @@ export class BattleScene extends Phaser.Scene {
   // ── M4 강화 · 재화 · 저장 (I-12 · H-17) ──
   private hudDebris!: Phaser.GameObjects.Text;
   upgradePanel!: UpgradePanel;
+  /** M10 개미굴 일개미 강화 — 입력만 (더미 켬일 때) */
+  private nestPanel: UpgradePanel | null = null;
+  private nestDot: Phaser.GameObjects.Arc | null = null;
   private saver!: SaveWriter;
   // ── M3 아트 (I-11 · H-12) — 그림이 없거나 끄면 도형 (= M2 화면) ──
   private artSettings!: ArtSettings;
@@ -286,6 +290,7 @@ export class BattleScene extends Phaser.Scene {
 
     // 땅속 띠 + 메뉴
     this.strip = new StripView(this, cfg.strip, L.strip, L.width);
+    this.strip.setPileMode(this.sim.pileOn); // M10 더미 켬 = core 일개미
     this.strip.layer.setDepth(DEPTH.strip);
     this.touch = new TouchView(this, L, (n) => this.px(n), DEPTH.fx - 2);
     const ac = ART_DATA.config;
@@ -296,7 +301,9 @@ export class BattleScene extends Phaser.Scene {
     this.createHud();
     this.createSpeedButton();
     this.setSpeed(loadSpeed());
-    this.upgradePanel = new UpgradePanel(this, this.sim, L, (n) => this.px(n), this.router, DEPTH.fx + 5);
+    this.upgradePanel = new UpgradePanel(this, this.sim, L, (n) => this.px(n), this.router, DEPTH.fx + 5, { filter: (r) => !isWorkerRow(r) }); // M10 일개미 강화 = 개미굴 화면
+    // M10 개미굴 화면 일개미 강화 — 입력만 (그림 = NestScene · 같은 자리)
+    if (this.sim.pileOn) this.nestPanel = new UpgradePanel(this, this.sim, L, (n) => this.px(n), this.router, DEPTH.fx + 5, { filter: isWorkerRow, mode: 'nest', titleKey: 'nest.workers_title', showReset: false, area: nestPanelArea(L), hidden: true });
     // M4 저장 — 화면을 떠날 때 바로
     const flush = () => this.saver.flush(this.time.now);
     window.addEventListener('pagehide', flush);
@@ -363,6 +370,7 @@ export class BattleScene extends Phaser.Scene {
     this.updateTouch();
     this.updateDebris(dt);
     this.strip.update(dt);
+    this.strip.syncPile(this.sim.pile, this.sim.workers, { ...FX.pile, load_px: FX.worker.load_px }, this.scaleK, dt); // M10
     for (const c of this.clouds) {
       c.x += dt * 18 * (c.scaleX > 1 ? 1.4 : 1);
       if (c.x - c.width > this.L.width) c.x = -c.width;
@@ -427,6 +435,10 @@ export class BattleScene extends Phaser.Scene {
         .setOrigin(0.5)
         .setDepth(DEPTH.menu);
       this.menuGfx.set(label, g);
+      if (nest && this.sim.pileOn) {
+        // M10 [굴] 점 — 일개미 강화를 살 수 있거나 더미가 쌓였을 때 (refreshHud)
+        this.nestDot = this.add.circle(x + w - this.px(FX.nest.dot_px), y + this.px(FX.nest.dot_px), this.px(FX.nest.dot_px) / 2, Phaser.Display.Color.HexStringToColor(COLOR.hurt).color).setStrokeStyle(this.px(3), 0xffffff).setDepth(DEPTH.menu + 1).setVisible(false);
+      }
       const action = nest ? ({ type: 'openNest', via: 'button' } as const) : ({ type: 'menu', id: key } as const);
       this.router.addButton({ id: `menu:${label}`, rect: { x, y, w, h }, mode: 'battle', action, priority: 10 });
     });
@@ -534,6 +546,7 @@ export class BattleScene extends Phaser.Scene {
         case 'buyUpgrade': {
           const r = this.sim.buyUpgrade(a.id);
           this.upgradePanel.feedback(a.id, r);
+          if (this.router.mode === 'nest') (this.scene.get('nest') as NestScene).panel?.feedback(a.id, r); // M10 개미굴 일개미 강화
           if (r === 'short') this.showToast(t('upgrade.short'), COLOR.hurt);
           break;
         }
@@ -549,13 +562,15 @@ export class BattleScene extends Phaser.Scene {
           break;
         case 'openNest':
           this.router.setMode('nest');
-          this.scene.launch('nest', { config: this.cfg });
+          this.nestPanel?.open();
+          this.scene.launch('nest', { config: this.cfg, sim: this.sim, px: (n: number) => this.px(n) });
           break;
         case 'cycleSpeed':
           this.setSpeed(nextSpeed(this.speed));
           break;
         case 'closeNest': {
           this.router.setMode('battle');
+          this.nestPanel?.close();
           const nest = this.scene.get('nest') as NestScene;
           nest.close();
           break;
@@ -859,8 +874,13 @@ export class BattleScene extends Phaser.Scene {
         if (d.restTimer <= 0) {
           const obj = d.obj;
           this.debris.splice(i, 1);
-          this.tweens.add({ targets: obj, y: groundY + this.px(30), scale: 0.3, alpha: 0, duration: 160, onComplete: () => obj.destroy() });
-          this.strip.spawnCarrier(obj.x, 0); // M4: "+N"은 core deposit 때 한 번에 (재화가 실제로 들어오는 때)
+          if (this.sim.pileOn) {
+            // M10 더미 켬 = 조각이 굴 앞 더미로 굴러감 (core는 파괴 때 이미 더미에 넣음 — 그림만)
+            this.tweens.add({ targets: obj, x: this.strip.pileX, y: this.strip.laneTop, scale: 0.4, alpha: 0, duration: 320, ease: 'Quad.easeIn', onComplete: () => obj.destroy() });
+          } else {
+            this.tweens.add({ targets: obj, y: groundY + this.px(30), scale: 0.3, alpha: 0, duration: 160, onComplete: () => obj.destroy() });
+            this.strip.spawnCarrier(obj.x, 0); // M4: "+N"은 core deposit 때 한 번에 (재화가 실제로 들어오는 때)
+          }
         }
       }
     }
@@ -1360,6 +1380,10 @@ export class BattleScene extends Phaser.Scene {
 
   private refreshHud(): void {
     const { sim, L } = this;
+    if (this.nestDot) {
+      const canBuy = sim.cfg.upgrades.rows.some((r) => isWorkerRow(r) && buyCheck(sim.cfg, sim.levels, sim.wallet, r.upgrade_id).result === 'ok');
+      this.nestDot.setVisible(sim.pile >= FX.nest.dot_pile || canBuy);
+    }
     const s = sim.stage;
     this.hudStage.setText(t('hud.stage', { n: s.stage }));
     // 진행도 점

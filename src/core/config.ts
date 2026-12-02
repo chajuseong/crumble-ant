@@ -219,7 +219,7 @@ export interface DefendConfig {
 }
 
 /** M4 강화 (upgrades 시트 — docs/dev.md §3-6). stat = 코드가 아는 것 (M7-E 3종 추가 — 고정값 = per_level_add) */
-export type UpgradeStat = 'attack_power' | 'attack_speed' | 'jump_power' | 'move_speed' | 'max_hp' | 'push_power' | 'auto_defend';
+export type UpgradeStat = 'attack_power' | 'attack_speed' | 'jump_power' | 'move_speed' | 'max_hp' | 'push_power' | 'auto_defend' | 'worker_count' | 'worker_speed' | 'worker_yield';
 export interface UpgradeRow {
   upgrade_id: string;
   name: string;
@@ -241,6 +241,10 @@ export interface EconomyConfig {
   carry_ants?: number;
   carry_interval_s?: number;
   start_debris: number;
+  /** M10 (I-31 · H-92) 굴 앞 더미 · 일개미 왕복 — 기본 일개미 수 · 한 번에 · 왕복 초. 셋 다 숫자일 때만 켬 (null · 없음 = 지금 운반 길) */
+  workers?: number | null;
+  carry_cap?: number | null;
+  trip_s?: number | null;
 }
 
 export interface GameConfig {
