@@ -184,6 +184,9 @@ const FX_KEYS = [
   // M7-E 반동 · 손가락 안내 (I-32 · H-72)
   ["defend.lift_ms", "int", { min: 0 }], ["defend.recoil_squash", "num", { gt: 0, max: 1 }], ["defend.recoil_ms", "int", { min: 0 }], ["defend.hint_count", "int", { min: 0 }],
   ["targets_x1.toast_ms", "int", { gt: 0 }], // H-76
+  // M10 굴 앞 더미 · 일개미 · [굴] 점 (H-92)
+  ["pile.min_px", "num", { gt: 0 }], ["pile.max_px", "num", { gt: 0 }], ["pile.full_at", "int", { min: 1 }], ["worker.load_px", "num", { gt: 0 }],
+  ["nest.dot_px", "num", { gt: 0 }], ["nest.dot_pile", "int", { min: 1 }],
   // M8-W 웨이브 연출 (H-88)
   ["wave.warn_px", "num", { gt: 0 }], ["wave.warn_ms", "int", { gt: 0 }], ["wave.chain_px", "num", { gt: 0 }], ["wave.chain_grow", "num", { min: 0 }],
   ["wave.chain_ms", "int", { gt: 0 }], ["wave.vanish_ms", "int", { min: 0 }], ["wave.more_px", "num", { gt: 0 }],
@@ -215,13 +218,15 @@ const UI_KEYS = [
   "upgrade.fx.max_hp", "upgrade.fx.push_power", "upgrade.fx.auto_defend", "upgrade.now.max_hp", "upgrade.now.push_power", "upgrade.now.auto_defend",
   "fx.defend_tap", "hud.targets_x1", "toast.targets_x1",
   "fx.wave_warn", "fx.wave_chain", "fx.wave_more", // M8-W (H-88)
+  "nest.workers_title", "nest.pile", "nest.workers", // M10 (H-92)
+  "upgrade.fx.worker_count", "upgrade.fx.worker_speed", "upgrade.fx.worker_yield", "upgrade.now.worker_count", "upgrade.now.worker_speed", "upgrade.now.worker_yield",
 ];
 
 // 강화 (M4 — I-12 · H-17). stat은 코드가 아는 것만 — 4종 = 각 1행 필수 · M7-E 3종 = 있으면 1행 (H-67 · I-28)
 const UPGRADE_STATS_REQUIRED = ["attack_power", "attack_speed", "jump_power", "move_speed"];
-const UPGRADE_STATS = [...UPGRADE_STATS_REQUIRED, "max_hp", "push_power", "auto_defend"];
+const UPGRADE_STATS = [...UPGRADE_STATS_REQUIRED, "max_hp", "push_power", "auto_defend", "worker_count", "worker_speed", "worker_yield"]; // M10 일개미 (H-92)
 // 고정 +값 stat (per_level_add > 0 · per_level_pct 0) — 나머지는 % (per_level_pct > 0 · per_level_add 0)
-const UPGRADE_ADD_STATS = ["max_hp", "auto_defend"];
+const UPGRADE_ADD_STATS = ["max_hp", "auto_defend", "worker_count"]; // M10 일개미 숫자 = +마리 (H-92)
 /** C# int 상한 (Unity 이식 — 비용이 넘치면 안 됨) */
 const INT32_MAX = 2147483647;
 /** 정수 반복 비용 (src/core/economy.ts와 같은 식): Lv 0 → 1 = base, 다음 = floor(이전 × growth / 100) */
@@ -383,6 +388,15 @@ export function validateAll(data) {
     else {
       walkKeys(c, "game_config", errors);
       for (const [key, kind, o] of CONFIG_KEYS) checkValue(`game_config.${key}`, get(c, key), kind, o, errors);
+      // M10 굴 앞 더미 (H-92) — workers · carry_cap · trip_s 3칸 다 채우거나 다 비움 (빈칸 = 지금 운반 길)
+      const pk = ["workers", "carry_cap", "trip_s"].map((k) => get(c, `economy.${k}`) ?? null);
+      const filled = pk.filter((v) => v !== null).length;
+      if (filled !== 0 && filled !== 3) errors.push(`game_config.economy: workers · carry_cap · trip_s는 다 채우거나 다 비움 (지금 ${filled}칸)`);
+      if (filled === 3) {
+        checkValue("game_config.economy.workers", pk[0], "int", { min: 1 }, errors);
+        checkValue("game_config.economy.carry_cap", pk[1], "int", { min: 1 }, errors);
+        checkValue("game_config.economy.trip_s", pk[2], "num", { gt: 0 }, errors);
+      }
       const tg = get(c, "battle.targets");
       const tm = get(c, "battle.strong_timing");
       if (tm && isNum(tm.perfect_s) && isNum(tm.good_s) && tm.perfect_s > tm.good_s) errors.push(`game_config.battle.strong_timing: perfect_s (${tm.perfect_s}) ≤ good_s (${tm.good_s})여야 함`);
