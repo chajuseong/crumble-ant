@@ -401,7 +401,6 @@ export class BattleSim {
     return true;
   }
 
-  /** M4 강화 구매 — 결과 ok / short (부족) / max / unknown. ok면 upgrade 이벤트 */
   /**
    * M9 (H-95) 카메라 목표 높이 (core 파생값 — 과녁 자리 · 탭 변환에 씀 · 움직임 = view) = max(0, 머리 − follow_line) · 끔 = 0
    * 정수화 = 1e-6 반올림 (문턱 비교 전)
@@ -483,6 +482,7 @@ export class BattleSim {
     }
   }
 
+  /** M4 강화 구매 — 결과 ok / short (부족) / max / unknown. ok면 upgrade 이벤트 */
   buyUpgrade(id: string): BuyResult {
     const c = buyCheck(this.cfg, this.levels, this.wallet, id);
     if (c.result !== 'ok' || c.cost === null) return c.result;
