@@ -14,6 +14,12 @@ export function pileOff(c: GameConfig): void {
   Object.assign(c.economy, { workers: null, carry_cap: null, trip_s: null });
 }
 
+/** M9 카메라 · 신기록 끔 (시트 값과 상관없이 — 지갑 · 저장 칸을 정확히 보는 테스트) */
+export function heightOff(c: GameConfig): void {
+  c.battle.camera = { follow_line: null };
+  c.battle.record = { min_step: null, debris_per_height: 0 };
+}
+
 export function makeConfig(patch?: (c: GameConfig) => void): GameConfig {
   const c = structuredClone(fromData(RAW_DATA));
   patch?.(c);

@@ -132,6 +132,8 @@ export type BattleEvent =
   | { type: 'waveStart'; count: number; ids: number[] }
   /** M8-W 웨이브 끝 (2채 이상 웨이브만) — cleared = 다 깸 · landed = 맨 아래 착지 (land_ends_wave → vanished = 사라진 위 건물) */
   | { type: 'waveEnd'; reason: 'cleared' | 'landed'; vanished: number[] }
+  /** M9 (H-95) 최고 높이 신기록 — 점프 한 번의 최고 머리 높이가 기록 + record.min_step 이상 · bonus = wallet에 바로 */
+  | { type: 'record'; height: number; prev: number; bonus: number }
   | { type: 'land'; buildingId: number; damage: number; antHp: number }
   | { type: 'antDown'; stage: number }
   | { type: 'tapIgnored'; reason: TapIgnoredReason }
@@ -162,6 +164,8 @@ export interface BattleStart {
   levels: Levels;
   /** M10 세이브 선택 칸 — 굴 앞 더미 (짐 포함) · 없으면 0 */
   pile?: number;
+  /** M9 세이브 선택 칸 — 최고 높이 기록 · 없으면 0 */
+  bestHeight?: number;
 }
 
 /** M10 일개미 하나 (번호 = 배열 순서) — t = 남은 왕복 (게임 초 · 0 = 쉼) · trip = 이번 왕복 길이 · load = 짐 · dropped = 굴에 넣었나 */
@@ -203,6 +207,9 @@ export class BattleSim {
   /** M10 (I-31 · H-92) 굴 앞 더미 (정수 · 상한 없음) · 일개미 (더미 켬일 때만) */
   pile = 0;
   readonly workers: WorkerState[] = [];
+  /** M9 (H-95) 최고 높이 기록 (머리 · 전투 구역 높이 단위) · 이번 점프 최고 머리 */
+  bestHeight = 0;
+  private jumpPeak = 0;
   private comboBuildingId = -1;
   private lastStrikeTime = -Infinity;
   /** M8-W 줄 — 맨 아래 (`building`) 위로 쌓인 건물 (가까운 것부터) · 자리 = 아래 꼭대기 + gap (core가 매 스텝 맞춤) */
@@ -245,6 +252,7 @@ export class BattleSim {
     this.stats = deriveStats(cfg, this.levels);
     this.wallet = start ? start.debris : cfg.economy.start_debris;
     this.pile = this.pileOn ? Math.max(0, Math.floor(start?.pile ?? 0)) : 0;
+    this.bestHeight = this.recordOn ? Math.max(0, start?.bestHeight ?? 0) : 0;
     this.ant = {
       phase: 'ground',
       y: 0,
@@ -285,7 +293,9 @@ export class BattleSim {
     // H-61 링 기회 동안 슬로 (게임 시간 × windup_s ÷ (ring_s + good_s) — 기회 도움닫기 = 게임 시간 그대로 · 실제 시간만 늘어남)
     this.accumulator += Math.max(0, Math.min(dtSeconds, 0.25)) * this.slowNow;
     while (this.accumulator >= FIXED_STEP_S - EPS) {
+      const wasRise = this.ant.phase === 'rise';
       this.step(FIXED_STEP_S);
+      this.trackRecord(wasRise);
       this.accumulator -= FIXED_STEP_S;
     }
   }
@@ -365,16 +375,17 @@ export class BattleSim {
    * M7 전투 구역 탭 (x · y = 전투 구역 비율 좌표). 판정 순서: 과녁 → 강점프 (tap / timing) → 무시
    * 반환 = 무엇을 했나 (테스트 · 측정용)
    */
-  tapBattle(x: number, y: number): 'target' | 'miss' | 'strong' | 'timingMiss' | 'ignored' {
+  tapBattle(x: number, y: number, screenY: number = y): 'target' | 'miss' | 'strong' | 'timingMiss' | 'ignored' {
+    // M9 (H-95) y = 월드 (과녁 판정) · screenY = 화면 기준 전투 구역 비율 (링 탭 구역 tap_max_y) — 카메라가 안 움직이면 같음
     const zone = this.cfg.battle.strong_timing?.tap_max_y;
     if (this.strongMode === 'timing' && zone !== undefined && this.cfg.battle.targets?.tap_route === 'state') {
       // M7-E (H-69) 탭 길 = 상태: 과녁 있으면 어디든 과녁 · 없으면 아래 = 링 기회 · 위 = 무시
       if (this.targets.length > 0) return this.tapTargets(x, y);
-      return y <= zone ? this.tapTiming() : this.ignore('noChance') || 'ignored';
+      return screenY <= zone ? this.tapTiming() : this.ignore('noChance') || 'ignored';
     }
     if (this.strongMode === 'timing' && zone !== undefined) {
       // H-54 ③ 아래 = 타이밍만 · 위 = 과녁만 (엉뚱한 탭이 기회를 날리지 않게)
-      if (y <= zone) return this.tapTiming();
+      if (screenY <= zone) return this.tapTiming();
       return this.targets.length > 0 ? this.tapTargets(x, y) : this.ignore('noChance') || 'ignored';
     }
     if (this.targets.length > 0) return this.tapTargets(x, y);
@@ -390,7 +401,42 @@ export class BattleSim {
     return true;
   }
 
-  /** M4 강화 구매 — 결과 ok / short (부족) / max / unknown. ok면 upgrade 이벤트 */
+  /**
+   * M9 (H-95) 카메라 목표 높이 (core 파생값 — 과녁 자리 · 탭 변환에 씀 · 움직임 = view) = max(0, 머리 − follow_line) · 끔 = 0
+   * 정수화 = 1e-6 반올림 (문턱 비교 전)
+   */
+  get camTarget(): number {
+    const fl = this.cfg.battle.camera?.follow_line;
+    if (typeof fl !== 'number') return 0;
+    return Math.max(0, Math.round((this.ant.y + this.cfg.battle.ant.height_ratio - fl) * 1e6) / 1e6);
+  }
+
+  /** M9 신기록 켬 = battle.record.min_step 숫자 */
+  get recordOn(): boolean {
+    return typeof this.cfg.battle.record?.min_step === 'number';
+  }
+
+  /** M9 점프 한 번의 최고 머리 → 오름이 끝나는 스텝에 기록과 비교 (오르는 동안 여러 번 안 울림) */
+  private trackRecord(wasRise: boolean): void {
+    if (!this.recordOn) return;
+    const a = this.ant;
+    if (a.phase === 'rise') {
+      const head = Math.round((a.y + this.cfg.battle.ant.height_ratio) * 1e6) / 1e6;
+      if (head > this.jumpPeak) this.jumpPeak = head;
+      return;
+    }
+    if (!wasRise) return;
+    const peak = this.jumpPeak;
+    this.jumpPeak = 0;
+    const r = this.cfg.battle.record!;
+    if (peak + EPS < this.bestHeight + (r.min_step ?? 0)) return;
+    const prev = this.bestHeight;
+    this.bestHeight = peak;
+    const bonus = Math.round((peak - prev) * (r.debris_per_height ?? 0));
+    if (bonus > 0) this.wallet += bonus;
+    this.events.push({ type: 'record', height: peak, prev, bonus });
+  }
+
   /** M10 더미 켬 = economy.workers · carry_cap · trip_s 셋 다 숫자 */
   get pileOn(): boolean {
     const e = this.cfg.economy;
@@ -436,6 +482,7 @@ export class BattleSim {
     }
   }
 
+  /** M4 강화 구매 — 결과 ok / short (부족) / max / unknown. ok면 upgrade 이벤트 */
   buyUpgrade(id: string): BuyResult {
     const c = buyCheck(this.cfg, this.levels, this.wallet, id);
     if (c.result !== 'ok' || c.cost === null) return c.result;
@@ -619,7 +666,7 @@ export class BattleSim {
     const st = this.stats;
     const strongish = kind !== 'auto';
     const mult = kind === 'perfect' ? (sj.perfect_height_mult ?? sj.height_mult) : sj.height_mult;
-    const ceiling = 1 - this.cfg.battle.ant.height_ratio; // 전투 구역 위를 넘지 않게 (PERFECT만 — 강점프는 데이터 검증이 막음)
+    const ceiling = (this.cfg.battle.jump.ceiling_y ?? 1) - this.cfg.battle.ant.height_ratio; // M9 천장 (없음 = 1 = 전투 구역 위 · PERFECT만 — 강점프는 데이터 검증이 막음)
     const height = kind === 'auto' ? st.jumpHeight : kind === 'perfect' ? Math.min(st.jumpHeight * mult, ceiling) : st.jumpHeight * mult;
     const speed = strongish ? st.riseSpeed * sj.speed_mult : st.riseSpeed;
     this.leadArmed = true;
@@ -861,8 +908,9 @@ export class BattleSim {
     for (let i = 0; i < n; i++) {
       for (let tries = 0; tries < TARGET_TRIES; tries++) {
         const x = TARGET_X[0] + this.rng.float() * (TARGET_X[1] - TARGET_X[0]);
-        const y0 = Math.max(TARGET_Y[0], (this.cfg.battle.strong_timing?.tap_max_y ?? -1) + 0.05); // H-54 ③ 과녁은 탭 구역 위쪽만
-        const y = y0 + this.rng.float() * (TARGET_Y[1] - y0);
+        const cam = this.camTarget; // M9 과녁 범위 = 카메라 목표 기준 (끔 = 0)
+        const y0 = Math.max(TARGET_Y[0], (this.cfg.battle.strong_timing?.tap_max_y ?? -1) + 0.05) + cam; // H-54 ③ 과녁은 탭 구역 위쪽만
+        const y = y0 + this.rng.float() * (TARGET_Y[1] + cam - y0);
         const nearAnt = Math.abs(x - 0.5) < ant.width_ratio * 1.5 && y < antTop + 0.05; // 개미 둘레 (머리 위까지)
         const onHpBar = Math.abs(y - b.y) < 0.06; // 건물 밑면 HP 바 줄
         const crowded = out.some((o) => this.dist(o.x, o.y, x, y) < t.min_dist_ratio);
@@ -911,8 +959,9 @@ export class BattleSim {
   private spawnChainTarget(b: BuildingState): void {
     const t = this.cfg.battle.targets!;
     const zone = (this.cfg.battle.strong_timing?.tap_max_y ?? -1) + 0.05;
-    const lo = Math.max(b.y + 0.04, zone, TARGET_Y[0]);
-    const hi = Math.max(lo + 0.05, Math.min(b.y + 0.22, TARGET_Y[1]));
+    const cam = this.camTarget; // M9 (끔 = 0)
+    const lo = Math.max(b.y + 0.04, zone + cam, TARGET_Y[0] + cam);
+    const hi = Math.max(lo + 0.05, Math.min(b.y + 0.22, TARGET_Y[1] + cam));
     let pos = { x: 0.5, y: lo };
     const d = this.cfg.battle.defend;
     if (this.defendOn && d) {
@@ -922,7 +971,7 @@ export class BattleSim {
       const jy = (this.rng.float() * 2 - 1) * d.target_jitter_ratio;
       pos = {
         x: Math.min(TARGET_X[1], Math.max(TARGET_X[0], 0.5 + side * d.target_dx_ratio + jx)),
-        y: Math.max(TARGET_Y[0], b.y - d.target_dy_ratio + jy), // 위는 자르지 않음 (M9 월드 좌표)
+        y: Math.max(TARGET_Y[0] + this.camTarget, b.y - d.target_dy_ratio + jy), // 위는 자르지 않음 (M9 월드 좌표 · 아래 = 카메라 목표 기준)
       };
     } else for (let tries = 0; tries < TARGET_TRIES; tries++) {
       const x = 0.3 + this.rng.float() * 0.4;

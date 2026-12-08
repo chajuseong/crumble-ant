@@ -18,6 +18,8 @@ export interface SaveV1 {
   auto_advance: boolean;
   /** M10 선택 칸 (H-92) — 굴 앞 더미 + 일개미 짐 · 더미 켬일 때만 씀 · 옛 세이브 = 0 */
   pile?: number;
+  /** M9 선택 칸 (H-95) — 최고 높이 기록 · 신기록 켬일 때만 씀 · 옛 세이브 = 0 */
+  best_height?: number;
 }
 
 /** 지금 상태 → 저장. 도전 중이면 도전 전 스테이지 · 자동 진행 OFF (다시 열면 [도전]부터). 운반 중 잔해는 안 넣음 [프로토만] */
@@ -32,6 +34,7 @@ export function makeSave(sim: BattleSim): SaveV1 {
     stage: s.challenging ? Math.max(1, s.stage - 1) : s.stage,
     auto_advance: s.challenging ? false : s.autoAdvance,
     ...(sim.pileOn ? { pile: sim.pileWithLoads } : {}),
+    ...(sim.recordOn ? { best_height: sim.bestHeight } : {}),
   };
 }
 
@@ -60,5 +63,5 @@ export function parseSave(raw: unknown, cfg: GameConfig): BattleStart | null {
     const v = saved[r.upgrade_id];
     levels[r.upgrade_id] = isNum(v) ? Math.min(r.max_level, Math.max(0, Math.floor(v))) : 0;
   }
-  return { debris: Math.max(0, Math.floor(o.debris)), levels, stage: Math.max(1, Math.floor(o.stage)), autoAdvance: o.auto_advance, ...(isNum(o.pile) ? { pile: Math.max(0, Math.floor(o.pile)) } : {}) };
+  return { debris: Math.max(0, Math.floor(o.debris)), levels, stage: Math.max(1, Math.floor(o.stage)), autoAdvance: o.auto_advance, ...(isNum(o.pile) ? { pile: Math.max(0, Math.floor(o.pile)) } : {}), ...(isNum(o.best_height) ? { bestHeight: Math.max(0, o.best_height) } : {}) };
 }
