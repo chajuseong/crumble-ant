@@ -73,6 +73,10 @@ const MENU = [
 ] as const;
 /** 그림 상수(px)는 PR #2의 1080폭 기준값 — 지금 프레임 폭에 비례해 줄인다 (view 전용) */
 const DESIGN_WIDTH = 1080;
+/** M9 먼 땅 그라데이션 높이 (1080폭 px — 그림 모양 상수) */
+const FAR_GROUND_H = 260;
+/** M9 "신기록!" 맨 위 자리 = 전투 구역 위에서 이만큼 아래 (1080폭 px — HUD · 높이 표시와 안 겹침) */
+const RECORD_TOP_GAP = 260;
 
 export class BattleScene extends Phaser.Scene {
   private cfg!: GameConfig;
@@ -106,7 +110,7 @@ export class BattleScene extends Phaser.Scene {
   /** 지금 그린 카메라 높이 (전투 구역 높이 단위 · 0 = 지금 화면) */
   private camCur = 0;
   private camLock = 0;
-  private farGround: Phaser.GameObjects.Rectangle | null = null;
+  private farGround: Phaser.GameObjects.Graphics | null = null;
   private heightText: Phaser.GameObjects.Text | null = null;
   private recordLine: Phaser.GameObjects.Graphics | null = null;
   private recordLabel: Phaser.GameObjects.Text | null = null;
@@ -363,7 +367,10 @@ export class BattleScene extends Phaser.Scene {
     this.camOn = typeof this.cfg.battle.camera?.follow_line === 'number';
     if (!this.camOn) return;
     const { L } = this;
-    this.farGround = this.add.rectangle(0, L.strip.top, L.width, this.px(160), COLOR.soil, 1).setOrigin(0, 1).setDepth(DEPTH.strip - 1).setAlpha(0);
+    // 먼 땅 = 띠 위 그라데이션 (위 투명 → 아래 흙색 · WebGL) — 카메라가 올라가 땅이 띠 뒤로 숨었을 때 "아래에 땅이 있다"
+    const farH = this.px(FAR_GROUND_H);
+    this.farGround = this.add.graphics().setDepth(DEPTH.strip - 1).setAlpha(0);
+    this.farGround.fillGradientStyle(COLOR.soil, COLOR.soil, COLOR.ground, COLOR.ground, 0, 0, 1, 1).fillRect(0, L.strip.top - farH, L.width, farH);
     this.heightText = this.add
       .text(this.px(36), L.battle.top + this.px(70), '', { fontFamily: FONT, fontSize: `${Math.round(this.px(FX.height.text_px))}px`, color: '#ffffff', fontStyle: '900', stroke: COLOR.damageStroke, strokeThickness: this.px(8), backgroundColor: '#1b1a17aa', padding: { x: this.px(12), y: this.px(4) } })
       .setDepth(DEPTH.hud)
@@ -397,6 +404,7 @@ export class BattleScene extends Phaser.Scene {
     const tauMs = Math.max(1, (target > this.camCur ? C.follow_ms : C.down_ms) / 3);
     this.camCur += (target - this.camCur) * (1 - Math.exp(-wallMs / tauMs));
     if (Math.abs(target - this.camCur) < 1e-4) this.camCur = target;
+    this.camCur = Math.min(this.camCur, Math.max(0, sim.ant.y)); // 개미 발이 화면 밑 (띠 뒤)으로 숨지 않게 — ×3에서 착지가 카메라보다 빠름
     this.cameras.main.scrollY = -this.camCur * L.battle.height;
     this.farGround?.setAlpha(C.far_alpha * Math.min(1, this.camCur / 0.2));
     const head = sim.ant.y + this.cfg.battle.ant.height_ratio;
@@ -785,10 +793,14 @@ export class BattleScene extends Phaser.Scene {
           break;
         }
         case 'record': {
-          // M9 신기록 (H-95) — 개미 머리 위 (월드) · 보너스 "+N"
-          const y = battleToScreenY(this.L, e.height) - this.px(120);
-          if (hasText('fx.record')) this.plateText(y, t('fx.record'), FX.record.text_px, FX.record.ms);
-          if (e.bonus > 0 && hasText('fx.record_bonus')) this.floatText(this.L.width / 2, y + this.px(130), t('fx.record_bonus', { n: e.bonus }), COLOR.popup, this.px(60), 900, FX.record.ms);
+          // M9 신기록 (H-95) — 그 순간 개미 머리 위 화면 자리에 고정 (카메라가 내려와도 HUD로 밀려 올라가지 않게) · 보너스 "+N"
+          const head = battleToScreenY(this.L, e.height) + this.camCur * this.L.battle.height;
+          const y = Math.max(this.L.battle.top + this.px(RECORD_TOP_GAP), head - this.px(120));
+          if (hasText('fx.record')) this.plateText(y, t('fx.record'), FX.record.text_px, FX.record.ms, true);
+          if (e.bonus > 0 && hasText('fx.record_bonus')) {
+            const b = this.floatText(this.L.width / 2, y + this.px(130), t('fx.record_bonus', { n: e.bonus }), COLOR.popup, this.px(60), 900, FX.record.ms);
+            if (this.camOn) b.setScrollFactor(0);
+          }
           break;
         }
         case 'waveStart':
