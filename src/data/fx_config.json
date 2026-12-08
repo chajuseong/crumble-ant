@@ -22,7 +22,11 @@
     "final_ms": 180,
     "final_intensity": 0.01,
     "destroy_ms": 140,
-    "destroy_intensity": 0.006
+    "destroy_intensity": 0.006,
+    "follow_ms": 180,
+    "down_ms": 420,
+    "fast_lock_from": 2,
+    "far_alpha": 0.55
   },
   "combo": {
     "min_show": 2,
@@ -228,5 +232,14 @@
   "nest": {
     "dot_px": 22,
     "dot_pile": 300
+  },
+  "record": {
+    "line_alpha": 0.7,
+    "text_px": 110,
+    "ms": 900
+  },
+  "height": {
+    "text_px": 44,
+    "meters_per_unit": 10
   }
 }

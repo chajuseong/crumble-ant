@@ -6,7 +6,9 @@
     "auto_off": "자동 진행 OFF ■",
     "debris": "잔해 {n}",
     "speed": "×{n}",
-    "targets_x1": "과녁 ×1"
+    "targets_x1": "과녁 ×1",
+    "height": "{m}m",
+    "record": "최고 {m}m"
   },
   "challenge": {
     "title": "도전!",
@@ -44,7 +46,9 @@
     "defend_tap": "눌러!",
     "wave_warn": "우르르!",
     "wave_chain": "와르르 ×{n}",
-    "wave_more": "▲ +{n}"
+    "wave_more": "▲ +{n}",
+    "record": "신기록!",
+    "record_bonus": "+{n}"
   },
   "ant": {
     "down": "@ @ 기절!"

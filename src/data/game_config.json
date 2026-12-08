@@ -20,7 +20,8 @@
       "height_ratio": 0.42,
       "speed_ratio_per_s": 1.1,
       "ground_delay_s": 0.25,
-      "windup_s": 0.5
+      "windup_s": 0.5,
+      "ceiling_y": 1
     },
     "strong_jump": {
       "height_mult": 1.6,
@@ -100,6 +101,13 @@
       "chain_bonus_pct": 10,
       "chain_bonus_cap_pct": 50,
       "land_ends_wave": true
+    },
+    "camera": {
+      "follow_line": null
+    },
+    "record": {
+      "min_step": null,
+      "debris_per_height": 0
     }
   },
   "stage": {

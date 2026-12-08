@@ -34,6 +34,9 @@ const CONFIG_KEYS = [
   ["battle.ant.down_duration_s", "num", { min: 0 }],
   ["battle.ant.refill_hp_on_stage_start", "bool"],
   ["battle.jump.height_ratio", "num", { gt: 0, max: 1 }],
+  // M9 높이 (I-29 · H-95) — 천장 1 = 지금 · 카메라 · 신기록 빈칸 = 끔
+  ["battle.jump.ceiling_y", "num", { min: 1, max: 5 }],
+  ["battle.record.debris_per_height", "int", { min: 0 }],
   ["battle.jump.speed_ratio_per_s", "num", { gt: 0 }],
   ["battle.jump.ground_delay_s", "num", { min: 0 }],
   ["battle.jump.windup_s", "num", { min: 0 }],
@@ -184,6 +187,10 @@ const FX_KEYS = [
   // M7-E 반동 · 손가락 안내 (I-32 · H-72)
   ["defend.lift_ms", "int", { min: 0 }], ["defend.recoil_squash", "num", { gt: 0, max: 1 }], ["defend.recoil_ms", "int", { min: 0 }], ["defend.hint_count", "int", { min: 0 }],
   ["targets_x1.toast_ms", "int", { gt: 0 }], // H-76
+  // M9 카메라 · 신기록 · 높이 표시 (H-95)
+  ["camera.follow_ms", "int", { min: 0 }], ["camera.down_ms", "int", { min: 0 }], ["camera.fast_lock_from", "num", { gt: 0 }], ["camera.far_alpha", "num", { min: 0, max: 1 }],
+  ["record.line_alpha", "num", { min: 0, max: 1 }], ["record.text_px", "num", { gt: 0 }], ["record.ms", "int", { gt: 0 }],
+  ["height.text_px", "num", { gt: 0 }], ["height.meters_per_unit", "num", { gt: 0 }],
   // M10 굴 앞 더미 · 일개미 · [굴] 점 (H-92)
   ["pile.min_px", "num", { gt: 0 }], ["pile.max_px", "num", { gt: 0 }], ["pile.full_at", "int", { min: 1 }], ["worker.load_px", "num", { gt: 0 }],
   ["nest.dot_px", "num", { gt: 0 }], ["nest.dot_pile", "int", { min: 1 }],
@@ -219,6 +226,7 @@ const UI_KEYS = [
   "fx.defend_tap", "hud.targets_x1", "toast.targets_x1",
   "fx.wave_warn", "fx.wave_chain", "fx.wave_more", // M8-W (H-88)
   "nest.workers_title", "nest.pile", "nest.workers", // M10 (H-92)
+  "hud.height", "fx.record", "fx.record_bonus", "hud.record", // M9 (H-95)
   "upgrade.fx.worker_count", "upgrade.fx.worker_speed", "upgrade.fx.worker_yield", "upgrade.now.worker_count", "upgrade.now.worker_speed", "upgrade.now.worker_yield",
 ];
 
@@ -388,6 +396,11 @@ export function validateAll(data) {
     else {
       walkKeys(c, "game_config", errors);
       for (const [key, kind, o] of CONFIG_KEYS) checkValue(`game_config.${key}`, get(c, key), kind, o, errors);
+      // M9 (H-95) 카메라 기준선 · 신기록 칸 — 빈칸 = 끔
+      const fl = get(c, "battle.camera.follow_line");
+      if (fl !== null && fl !== undefined) checkValue("game_config.battle.camera.follow_line", fl, "num", { gt: 0, max: 1 }, errors);
+      const ms = get(c, "battle.record.min_step");
+      if (ms !== null && ms !== undefined) checkValue("game_config.battle.record.min_step", ms, "num", { gt: 0 }, errors);
       // M10 굴 앞 더미 (H-92) — workers · carry_cap · trip_s 3칸 다 채우거나 다 비움 (빈칸 = 지금 운반 길)
       const pk = ["workers", "carry_cap", "trip_s"].map((k) => get(c, `economy.${k}`) ?? null);
       const filled = pk.filter((v) => v !== null).length;
