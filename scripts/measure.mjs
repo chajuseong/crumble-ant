@@ -295,7 +295,7 @@ try {
     const play = (cfg, { policy = "cheap", hand = false, mash = false, minutes = 60 } = {}) => {
       const sim = new BattleSim(structuredClone(cfg), 1);
       const rows = cfg.upgrades.rows, first = {}, plan = [], perDown = [];
-      const r = { earned: 0, retreats: 0, downs: 0, lands: 0, destroyed: 0, low: 0, clears: 0, clearsHit: 0, spawned: 0, dHand: 0, dAuto: 0, lHand: 0, lAuto: 0, seq: 0, pos: [0, 0, 0, 0], posHit: [0, 0, 0, 0], batch: 0, tHit: 0, tAll: 0, strong: 0, jumpsB: 0, whiff: 0, ringJ: 0, ringT: 0, plainJ: 0, plainT: 0, records: 0, recBonus: 0, maxHead: 0, hiJ: 0, perfJ: 0, peak: 0, kind: "" };
+      const r = { earned: 0, retreats: 0, downs: 0, lands: 0, destroyed: 0, low: 0, clears: 0, clearsHit: 0, spawned: 0, dHand: 0, dAuto: 0, lHand: 0, lAuto: 0, seq: 0, pos: [0, 0, 0, 0], posHit: [0, 0, 0, 0], batch: 0, tHit: 0, tAll: 0, strong: 0, jumpsB: 0, whiff: 0, ringJ: 0, ringT: 0, plainJ: 0, plainT: 0, records: 0, recBonus: 0, maxHead: 0, hiJ: 0, perfJ: 0, peak: 0, kind: "", pk: [0, 0, 0], camS: 0, steps: 0 };
       let landsSince = 0, wall = 0, jumpB = false, touched = false, ringNext = false, jRing = false, jTgt = false;
       const handle = (ev) => { for (const e of ev) {
         if (e.type === "deposit") r.earned += e.amount;
@@ -311,7 +311,7 @@ try {
         else if (e.type === "perfect") r.batch++;
         else if (e.type === "record") { r.records++; r.recBonus += e.bonus; } // M9 (H-95)
         else if (e.type === "jump") {
-          if (r.kind === "perfect") { r.perfJ++; if (r.peak > 1) r.hiJ++; } // M9 — 앞 점프 최고 머리
+          if (r.kind === "perfect") { r.perfJ++; if (r.peak > 1) r.hiJ++; r.pk[r.peak < 0.7 ? 0 : r.peak <= 1 ? 1 : 2]++; } // M9 — 앞 점프 최고 머리 (< 0.7 · 0.7 ~ 1 · > 1)
           r.kind = e.kind; r.peak = 0;
           if (e.kind !== "auto") r.strong++;
           if (jumpB && !touched) r.whiff++; // 헛점프 = 떨어지는 건물이 있었는데 그 점프에 한 번도 안 닿음 (lift가 너무 커서 등)
@@ -329,7 +329,7 @@ try {
       } };
       for (let i = 0; i < minutes * 60 * 120; i++) {
         wall += 1 / 120; sim.update(1 / 120); if (sim.ant.contact) touched = true;
-        { const head = sim.ant.y + cfg.battle.ant.height_ratio; if (head > r.peak) r.peak = head; if (head > r.maxHead) r.maxHead = head; }
+        { const head = sim.ant.y + cfg.battle.ant.height_ratio; if (head > r.peak) r.peak = head; if (head > r.maxHead) r.maxHead = head; r.steps++; if (sim.camTarget >= 0.1) r.camS++; }
         handle(sim.drainEvents());
         if (mash && i % 12 === 0) sim.tapBattle(0.1 + rnd() * 0.8, rnd());
         plan.sort((a, b) => a.at - b.at);
@@ -387,6 +387,9 @@ try {
         console.log(`⑤ M9 높이 (천장 ${c0.battle.jump.ceiling_y ?? 1} · follow_line ${c0.battle.camera?.follow_line ?? "—"} · min_step ${c0.battle.record.min_step} · 보너스 ${c0.battle.record.debris_per_height}/높이 1)`);
         console.log(`  ${recLine("a", "자동 · 싼 것")} | ${recLine("b", "자동 · 공격")}`);
         console.log(`  ${recLine("h", "손")} · 완벽 점프 머리 > 1 ${st(runs.map((r) => r.h.hiJ), 0)} / ${st(runs.map((r) => r.h.perfJ), 0)}번`);
+        const pk = (k) => [0, 1, 2].map((j) => `${Math.round((runs.reduce((p, r) => p + r[k].pk[j], 0) / Math.max(1, runs.reduce((p, r) => p + r[k].perfJ, 0))) * 100)}%`).join(" / ");
+        const cam = (k) => st(runs.map((r) => (r[k].camS / Math.max(1, r[k].steps)) * 100), 1);
+        console.log(`  손 완벽 점프 최고 머리 < 0.7 / 0.7 ~ 1 / > 1 = ${pk("h")} · 카메라 ≥ 0.1 (화면 1/10 이상 올라감) 시간 손 ${cam("h")}% · 자동 ${cam("a")}%`);
       }
       console.log(`  가장 느린 시드 (자동 두 정책 중 늦은 쪽) = ${seeds[runs.map((r) => Math.max(r.a.first[8] ?? 60, r.b.first[8] ?? 60)).reduce((bi, v, i, arr) => (v > arr[bi] ? i : bi), 0)]}`);
     }
