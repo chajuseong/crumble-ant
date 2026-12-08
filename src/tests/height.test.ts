@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { type BattleEvent, BattleSim } from '../core/battle';
 import type { GameConfig } from '../core/config';
 import { makeSave, parseSave } from '../core/save';
-import { makeConfig, pileOff, wavesOff } from './helpers';
+import { heightOff, makeConfig, pileOff, wavesOff } from './helpers';
 
 /** M9 높이 연출 · 신기록 — 줄인 안 (I-29 · H-95 — docs/dev.md §3-3 높이 규칙) */
 type Ev<T extends BattleEvent['type']> = Extract<BattleEvent, { type: T }>;
@@ -15,6 +15,7 @@ const cfgH = (extra?: (c: GameConfig) => void) =>
   makeConfig((c) => {
     wavesOff(c);
     pileOff(c);
+    heightOff(c); // 켜는 테스트만 켬
     c.battle.targets!.count_max = 0;
     c.battle.strong_jump.mode = 'tap';
     c.battle.defend!.auto_pct = 0;

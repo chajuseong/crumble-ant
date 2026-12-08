@@ -340,12 +340,12 @@ describe('I-24 줄어드는 링 · H-56 과녁 건물 단위', () => {
     expect(grade(sim.drainEvents())).toBe('perfect');
   });
 
-  it('PERFECT 높이는 전투 구역 위를 넘지 않음 (자름)', () => {
+  it('PERFECT 높이는 천장 (jump.ceiling_y) 위를 넘지 않음 (자름)', () => {
     const sim = new BattleSim(ring({}, (c) => (c.battle.strong_jump.perfect_height_mult = 5)));
     chance(sim);
     step(sim, 0.4);
     sim.tapBattle(0.5, 0.2);
-    expect(sim.ant.apex + sim.cfg.battle.ant.height_ratio).toBeLessThanOrEqual(1 + 1e-9);
+    expect(sim.ant.apex + sim.cfg.battle.ant.height_ratio).toBeLessThanOrEqual((sim.cfg.battle.jump.ceiling_y ?? 1) + 1e-9);
   });
 
   it('×1 자동만 = 링을 켜도 그대로 (ring_s + good_s = windup_s)', () => {
