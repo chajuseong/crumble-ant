@@ -101,6 +101,16 @@ export class BattleScene extends Phaser.Scene {
   private challengeBtn!: Phaser.GameObjects.Container;
   private challengeSub!: Phaser.GameObjects.Text;
   private toast: Phaser.GameObjects.Container | null = null;
+  // ── M9 카메라 · 높이 · 신기록 (H-95 — 카메라 목표 = core camTarget · 움직임만 여기) ──
+  private camOn = false;
+  /** 지금 그린 카메라 높이 (전투 구역 높이 단위 · 0 = 지금 화면) */
+  private camCur = 0;
+  private camLock = 0;
+  private farGround: Phaser.GameObjects.Rectangle | null = null;
+  private heightText: Phaser.GameObjects.Text | null = null;
+  private recordLine: Phaser.GameObjects.Graphics | null = null;
+  private recordLabel: Phaser.GameObjects.Text | null = null;
+  private recordDrawn = -1;
   private debugText: Phaser.GameObjects.Text | null = null;
 
   private router!: InputRouter;
@@ -238,6 +248,7 @@ export class BattleScene extends Phaser.Scene {
       this.strip.setArt({ key, groundRatio: p.strip.groundRatio, burrowX: p.strip.burrowX, fillColor: fill, popupY: p.strip.popupY }, DEPTH.sky + 1);
     } else this.strip.setArt(null, DEPTH.sky + 1);
     this.groundGfx?.setVisible(!p.strip);
+    this.fixUi(); // M9 새로 만든 하늘 · 띠 그림 = 고정
     // 지금 떨어지는 건물을 새 계획으로 다시 (HP · 위치는 core 값 그대로)
     if (this.buildingView && this.sim.building) {
       this.removeBuildingView(false);
@@ -339,8 +350,73 @@ export class BattleScene extends Phaser.Scene {
 
     if (this.cheatOn) createCheatPanel(this.sim, () => this.popDebris()); // M7-E ?cheat ([프로토만])
 
+    this.createCamera();
     this.handleEvents(this.sim.drainEvents());
     this.refreshHud();
+  }
+
+  /**
+   * M9 카메라 (H-95) — 켬 = battle.camera.follow_line이 숫자. 땅 · 하늘 아닌 월드 (건물 · 개미 · 연출)만 위아래로:
+   * 하늘 (DEPTH.sky) · 띠 · 메뉴 · HUD · 도전 · 패널 = 고정 (scrollFactor 0) · 띠 위 "먼 땅" · 높이 표시 · 최고 높이 선
+   */
+  private createCamera(): void {
+    this.camOn = typeof this.cfg.battle.camera?.follow_line === 'number';
+    if (!this.camOn) return;
+    const { L } = this;
+    this.farGround = this.add.rectangle(0, L.strip.top, L.width, this.px(160), COLOR.soil, 1).setOrigin(0, 1).setDepth(DEPTH.strip - 1).setAlpha(0);
+    this.heightText = this.add
+      .text(this.px(36), L.battle.top + this.px(70), '', { fontFamily: FONT, fontSize: `${Math.round(this.px(FX.height.text_px))}px`, color: '#ffffff', fontStyle: '900', stroke: COLOR.damageStroke, strokeThickness: this.px(8), backgroundColor: '#1b1a17aa', padding: { x: this.px(12), y: this.px(4) } })
+      .setDepth(DEPTH.hud)
+      .setVisible(false);
+    this.fixUi();
+  }
+
+  /** M9 고정 UI = 하늘 · 띠 이상 (fx 층 · 월드 연출 제외) — 카메라가 움직여도 화면에 붙음 */
+  private fixUi(): void {
+    if (!this.camOn) return;
+    for (const o of this.children.list) {
+      const d = (o as unknown as { depth: number }).depth;
+      const fixed = d === DEPTH.sky || (d >= DEPTH.strip - 1 && d < DEPTH.fx) || d > DEPTH.fx;
+      if (!fixed) continue;
+      if (o instanceof Phaser.GameObjects.Container) o.setScrollFactor(0, 0, true);
+      else (o as unknown as Phaser.GameObjects.Components.ScrollFactor).setScrollFactor?.(0);
+    }
+  }
+
+  /** M9 카메라 따라가기 (그림만) — 목표 = core camTarget (배속 ≥ fast_lock_from = 매달림 높이에서만) · ease = 벽시계 */
+  private updateCamera(wallMs: number): void {
+    if (!this.camOn) return;
+    const { sim, L } = this;
+    const C = FX.camera;
+    let target = sim.camTarget;
+    if (this.speed >= C.fast_lock_from) {
+      if (sim.ant.contact) this.camLock = target;
+      else if (sim.ant.phase === 'ground') this.camLock = 0;
+      target = this.camLock;
+    }
+    const tauMs = Math.max(1, (target > this.camCur ? C.follow_ms : C.down_ms) / 3);
+    this.camCur += (target - this.camCur) * (1 - Math.exp(-wallMs / tauMs));
+    if (Math.abs(target - this.camCur) < 1e-4) this.camCur = target;
+    this.cameras.main.scrollY = -this.camCur * L.battle.height;
+    this.farGround?.setAlpha(C.far_alpha * Math.min(1, this.camCur / 0.2));
+    const head = sim.ant.y + this.cfg.battle.ant.height_ratio;
+    this.heightText?.setVisible(this.camCur > 0.02).setText(t('hud.height', { m: Math.round(head * FX.height.meters_per_unit) }));
+    // 최고 높이 선 (월드 y · 화면 위 기록만 — 1 이하는 늘 보이는 화면이라 선 없음)
+    if (sim.recordOn && sim.bestHeight > 1 && sim.bestHeight !== this.recordDrawn) {
+      this.recordDrawn = sim.bestHeight;
+      const y = battleToScreenY(L, sim.bestHeight);
+      this.recordLine?.destroy();
+      this.recordLabel?.destroy();
+      const g = this.add.graphics().setDepth(DEPTH.building - 1);
+      g.lineStyle(this.px(5), 0xffe08a, FX.record.line_alpha);
+      for (let x = 0; x < L.width; x += this.px(40)) g.lineBetween(x, y, x + this.px(22), y);
+      this.recordLine = g;
+      this.recordLabel = this.add
+        .text(L.width - this.px(20), y - this.px(8), t('hud.record', { m: Math.round(sim.bestHeight * FX.height.meters_per_unit) }), { fontFamily: FONT, fontSize: `${Math.round(this.px(34))}px`, color: '#ffe08a', fontStyle: '900', stroke: COLOR.damageStroke, strokeThickness: this.px(7) })
+        .setOrigin(1, 1)
+        .setDepth(DEPTH.building - 1)
+        .setAlpha(FX.record.line_alpha);
+    }
   }
 
   update(_time: number, wallMs: number): void {
@@ -367,6 +443,7 @@ export class BattleScene extends Phaser.Scene {
     }
     if (this.comboText?.visible && this.time.now >= this.comboHideAt) this.comboText.setVisible(false);
     this.syncViews();
+    this.updateCamera(wallMs); // M9
     this.updateTouch();
     this.updateDebris(dt);
     this.strip.update(dt);
@@ -534,7 +611,7 @@ export class BattleScene extends Phaser.Scene {
     for (const a of actions) {
       switch (a.type) {
         case 'battleTap':
-          this.sim.tapBattle(a.x, a.y);
+          this.sim.tapBattle(a.x, a.y + this.camCur, a.y); // M9 월드 y (과녁) · 화면 y (링 구역) — 카메라 끔 = 같음
           break;
         case 'challenge':
           this.sim.challenge();
@@ -707,8 +784,15 @@ export class BattleScene extends Phaser.Scene {
           if (on.sfx && this.sfx.created) { if (final) this.sfx.final(); else if (fin) this.sfx.finisher(); else if (hitSoundTurn(e.combo, this.speed)) this.sfx.hit(e.combo); this.fxCount += 1; } // G · A' 마무리 "쾅"
           break;
         }
+        case 'record': {
+          // M9 신기록 (H-95) — 개미 머리 위 (월드) · 보너스 "+N"
+          const y = battleToScreenY(this.L, e.height) - this.px(120);
+          if (hasText('fx.record')) this.plateText(y, t('fx.record'), FX.record.text_px, FX.record.ms);
+          if (e.bonus > 0 && hasText('fx.record_bonus')) this.floatText(this.L.width / 2, y + this.px(130), t('fx.record_bonus', { n: e.bonus }), COLOR.popup, this.px(60), 900, FX.record.ms);
+          break;
+        }
         case 'waveStart':
-          if (hasText('fx.wave_warn')) this.plateText(this.L.battle.top + this.L.battle.height * 0.18, t('fx.wave_warn'), FX.wave.warn_px, FX.wave.warn_ms); // M8-W "우르르!"
+          if (hasText('fx.wave_warn')) this.plateText(this.L.battle.top + this.L.battle.height * 0.18, t('fx.wave_warn'), FX.wave.warn_px, FX.wave.warn_ms, true); // M8-W "우르르!"
           this.shake(FX.camera.hit_ms, FX.camera.hit_intensity);
           break;
         case 'waveEnd':
@@ -778,14 +862,15 @@ export class BattleScene extends Phaser.Scene {
       const u = sim.stack.find((x) => x.id === s.id);
       if (!u) continue;
       s.view.setY(battleToScreenY(L, u.y));
-      if (u.y > 1) above += 1;
+      if (u.y > 1 + this.camCur) above += 1; // M9 카메라 위쪽 밖
     }
     if (above > 0 && hasText('fx.wave_more')) {
       if (!this.waveMore) {
         this.waveMore = this.add
           .text(L.width / 2, L.battle.top + this.px(18), '', { fontFamily: FONT, fontSize: `${Math.round(this.px(FX.wave.more_px))}px`, fontStyle: '900', color: '#ffe08a', stroke: COLOR.damageStroke, strokeThickness: this.px(10), backgroundColor: '#1b1a17aa', padding: { x: this.px(14), y: this.px(4) } })
           .setOrigin(0.5, 0)
-          .setDepth(DEPTH.fx - 1);
+          .setDepth(DEPTH.fx - 1)
+          .setScrollFactor(0); // M9 화면에 붙음
       }
       this.waveMore.setText(t('fx.wave_more', { n: above })).setVisible(true);
     } else this.waveMore?.setVisible(false);
@@ -1205,7 +1290,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   /** "와르르!" · M7 "PERFECT!" — 받침 판 + 굵은 테두리 (L-05). 대비 끔 = M1 글자 */
-  private plateText(y: number, text: string, px: number, ms: number = FX.crumble_text.ms): void {
+  private plateText(y: number, text: string, px: number, ms: number = FX.crumble_text.ms, fixed = false): void {
     const c = FX.crumble_text;
     if (!this.fxOn.contrast) {
       this.floatText(this.L.width / 2, y, text, '#ffe08a', this.px(px), 900, c.ms); // M1
@@ -1220,6 +1305,7 @@ export class BattleScene extends Phaser.Scene {
     plate.fillStyle(0x000000, c.plate_alpha);
     plate.fillRoundedRect(-tx.width / 2 - pad, -tx.height / 2 - pad / 2, tx.width + pad * 2, tx.height + pad, this.px(28));
     const box = this.add.container(this.L.width / 2, y, [plate, tx]).setDepth(DEPTH.fx);
+    if (fixed && this.camOn) box.setScrollFactor(0, 0, true); // M9 화면에 붙는 글자 (우르르!)
     this.fxCount += 1;
     this.tweens.add({ targets: box, y: y - this.px(110), alpha: { from: 1, to: 0 }, scale: { from: 1.25, to: 1 }, duration: ms, ease: 'Quad.easeOut', onComplete: () => box.destroy(true) });
   }
@@ -1363,6 +1449,7 @@ export class BattleScene extends Phaser.Scene {
     const bg = this.add.rectangle(0, 0, tx.width + pad * 2, tx.height + pad, COLOR.toastBg, strong ? 0.85 : 0.55);
     if (strong) bg.setStrokeStyle(this.px(4), 0xffe08a, 0.9);
     const c = this.add.container(L.width / 2, L.battle.top + L.battle.height * 0.2, [bg, tx]).setDepth(DEPTH.fx);
+    if (this.camOn) c.setScrollFactor(0, 0, true); // M9 토스트 = 화면에 붙음
     this.toast = c;
     c.setAlpha(0);
     this.tweens.add({ targets: c, alpha: 1, duration: 120 });

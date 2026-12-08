@@ -38,6 +38,8 @@ export interface BattleConfig {
     ground_delay_s: number;
     /** M5 도움닫기 — 0 / 없음 = 끔 (ground_delay_s). 0보다 크면 자동 점프 전 대기 = 이 값 (I-19 · I-20) */
     windup_s?: number;
+    /** M9 (H-95) 완벽 점프 천장 — 머리 ≤ 이 값 (없음 = 1 · 지금) */
+    ceiling_y?: number;
   };
   strong_jump: {
     height_mult: number;
@@ -107,6 +109,9 @@ export interface BattleConfig {
   strike_interval_min_s?: number;
   /** M8-W (H-88) */
   wave?: WaveConfig;
+  /** M9 (H-95) 카메라 목표 기준선 · 최고 높이 신기록 — 빈칸 · 없음 = 끔 */
+  camera?: { follow_line?: number | null };
+  record?: { min_step?: number | null; debris_per_height?: number };
   /** 연타가 이어지는 시간 (같은 건물 · 마지막 타격 뒤) — M2 D, 결과에는 영향 없음 */
   combo_window_s: number;
   arm_order_resets_each_jump: boolean;
