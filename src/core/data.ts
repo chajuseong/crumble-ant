@@ -47,6 +47,7 @@ export function fromData(raw: RawGameData): GameConfig {
       // M9 카메라 · 신기록 (H-95) — 없으면 끔
       ...(typeof battle.camera === 'object' && battle.camera !== null ? { camera: o(battle.camera) as unknown as NonNullable<GameConfig['battle']['camera']> } : {}),
       ...(typeof battle.record === 'object' && battle.record !== null ? { record: o(battle.record) as unknown as NonNullable<GameConfig['battle']['record']> } : {}),
+      ...(typeof battle.tower === 'object' && battle.tower !== null ? { tower: o(battle.tower) as unknown as NonNullable<GameConfig['battle']['tower']> } : {}),
       // M8-W 줄줄이 웨이브 (H-88) — 없으면 끔
       ...(typeof battle.wave === 'object' && battle.wave !== null ? { wave: o(battle.wave) as unknown as NonNullable<GameConfig['battle']['wave']> } : {}),
     },

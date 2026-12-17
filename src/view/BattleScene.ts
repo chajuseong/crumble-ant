@@ -77,6 +77,8 @@ const DESIGN_WIDTH = 1080;
 const FAR_GROUND_H = 260;
 /** M9 "신기록!" 맨 위 자리 = 전투 구역 위에서 이만큼 아래 (1080폭 px — HUD · 높이 표시와 안 겹침) */
 const RECORD_TOP_GAP = 260;
+/** M11 올려다보기 — 탑 꼭대기를 화면 위에서 이만큼 (전투 구역 높이 비율) 아래에 */
+const PEEK_TOP_RATIO = 0.85;
 
 export class BattleScene extends Phaser.Scene {
   private cfg!: GameConfig;
@@ -115,6 +117,9 @@ export class BattleScene extends Phaser.Scene {
   private recordLine: Phaser.GameObjects.Graphics | null = null;
   private recordLabel: Phaser.GameObjects.Text | null = null;
   private recordDrawn = -1;
+  // ── M11 탑 올려다보기 (H-98 — view만 · core camTarget 그대로) ──
+  /** 올려다보기 지난 벽시계 ms (null = 안 함) */
+  private peekMs: number | null = null;
   private debugText: Phaser.GameObjects.Text | null = null;
 
   private router!: InputRouter;
@@ -263,10 +268,10 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
-  private buildingArt(buildingId: string): BuildingArt | null {
+  private buildingArt(buildingId: string, tower = false): BuildingArt | null {
     const a = this.envPlan?.buildings[buildingId];
     return a
-      ? { key: artTextureKey(a.file), pivotY: a.pivotY, drawW: a.drawW, tint: a.tint, cutRoof: a.cutRoof, floorKeys: a.floors ? { base: artTextureKey(a.floors.base), mid: artTextureKey(a.floors.mid), roof: artTextureKey(a.floors.roof) } : null }
+      ? { key: artTextureKey(a.file), pivotY: a.pivotY, drawW: a.drawW * (tower ? FX.tower.draw_w : 1), tint: a.tint, cutRoof: a.cutRoof, floorKeys: a.floors ? { base: artTextureKey(a.floors.base), mid: artTextureKey(a.floors.mid), roof: artTextureKey(a.floors.roof) } : null }
       : null;
   }
 
@@ -276,7 +281,7 @@ export class BattleScene extends Phaser.Scene {
     const bw = this.cfg.battle.building.width_ratio * this.L.width;
     const bh = this.cfg.battle.building.height_ratio * this.L.battle.height;
     // M8 층: 남은 층만 다시 그림 ([ART] 바꿀 때)
-    this.buildingView = new BuildingView(this, this.L.width / 2, battleToScreenY(this.L, b.y), bw, bh, b.id, b.maxHp, this.buildingArt(b.buildingId), b.floorMax.slice(b.floors - b.floorHp.length));
+    this.buildingView = new BuildingView(this, this.L.width / 2, battleToScreenY(this.L, b.y), bw, bh, b.id, b.maxHp, this.buildingArt(b.buildingId, b.isBoss), b.floorMax.slice(b.floors - b.floorHp.length), b.isBoss ? FX.tower.height_mult : 1);
     this.buildingView.pxScale = this.scaleK;
     this.buildingView.root.setDepth(DEPTH.building);
     this.buildingView.setCrackSteps(FX.crack.steps);
@@ -390,13 +395,38 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
+  /**
+   * M11 탑 올려다보기 목표 (view만) — 탑이 나오면 꼭대기까지 peek_ms 올라감 → peek_hold_ms 멈춤 → peek_ms 내려옴 (core 목표로) ·
+   * 개미가 탑에 닿거나 과녁이 나오거나 탑이 없어지면 바로 끝 (과녁이 화면 밖에 나오지 않게)
+   */
+  private peekTarget(wallMs: number): number | null {
+    if (this.peekMs === null) return null;
+    const b = this.sim.building;
+    const v = this.buildingView;
+    if (!b || !b.isBoss || !v || this.sim.ant.contact || this.sim.targets.length > 0) {
+      this.peekMs = null;
+      return null;
+    }
+    this.peekMs += wallMs;
+    const T = FX.tower;
+    if (this.peekMs >= T.peek_ms * 2 + T.peek_hold_ms) {
+      this.peekMs = null;
+      return null;
+    }
+    const top = Math.max(0, b.y + v.drawnH / this.L.battle.height - PEEK_TOP_RATIO);
+    const k = this.peekMs < T.peek_ms + T.peek_hold_ms ? 1 : 0; // 내려올 때 = 목표 0 (ease = 카메라 그대로)
+    return k > 0 ? top : this.sim.camTarget;
+  }
+
   /** M9 카메라 따라가기 (그림만) — 목표 = core camTarget (배속 ≥ fast_lock_from = 매달림 높이에서만) · ease = 벽시계 */
   private updateCamera(wallMs: number): void {
     if (!this.camOn) return;
     const { sim, L } = this;
     const C = FX.camera;
     let target = sim.camTarget;
-    if (this.speed >= C.fast_lock_from) {
+    const peek = this.peekTarget(wallMs);
+    if (peek !== null) target = peek;
+    else if (this.speed >= C.fast_lock_from) {
       if (sim.ant.contact) this.camLock = target;
       else if (sim.ant.phase === 'ground') this.camLock = 0;
       target = this.camLock;
@@ -404,11 +434,11 @@ export class BattleScene extends Phaser.Scene {
     const tauMs = Math.max(1, (target > this.camCur ? C.follow_ms : C.down_ms) / 3);
     this.camCur += (target - this.camCur) * (1 - Math.exp(-wallMs / tauMs));
     if (Math.abs(target - this.camCur) < 1e-4) this.camCur = target;
-    this.camCur = Math.min(this.camCur, Math.max(0, sim.ant.y)); // 개미 발이 화면 밑 (띠 뒤)으로 숨지 않게 — ×3에서 착지가 카메라보다 빠름
+    if (peek === null) this.camCur = Math.min(this.camCur, Math.max(0, sim.ant.y)); // 개미 발이 화면 밑 (띠 뒤)으로 숨지 않게 — ×3에서 착지가 카메라보다 빠름
     this.cameras.main.scrollY = -this.camCur * L.battle.height;
     this.farGround?.setAlpha(C.far_alpha * Math.min(1, this.camCur / 0.2));
     const head = sim.ant.y + this.cfg.battle.ant.height_ratio;
-    this.heightText?.setVisible(this.camCur > 0.02).setText(t('hud.height', { m: Math.round(head * FX.height.meters_per_unit) }));
+    this.heightText?.setVisible(this.camCur > 0.02 && peek === null).setText(t('hud.height', { m: Math.round(head * FX.height.meters_per_unit) }));
     // 최고 높이 선 (월드 y · 화면 위 기록만 — 1 이하는 늘 보이는 화면이라 선 없음)
     if (sim.recordOn && sim.bestHeight > 1 && sim.bestHeight !== this.recordDrawn) {
       this.recordDrawn = sim.bestHeight;
@@ -707,8 +737,9 @@ export class BattleScene extends Phaser.Scene {
           const b = this.sim.building!;
           const bw = this.cfg.battle.building.width_ratio * this.L.width;
           const bh = this.cfg.battle.building.height_ratio * this.L.battle.height;
-          this.buildingView = new BuildingView(this, this.L.width / 2, battleToScreenY(this.L, b.y), bw, bh, b.id, b.maxHp, this.buildingArt(b.buildingId), e.floorHp);
+          this.buildingView = new BuildingView(this, this.L.width / 2, battleToScreenY(this.L, b.y), bw, bh, b.id, b.maxHp, this.buildingArt(b.buildingId, b.isBoss), e.floorHp, b.isBoss ? FX.tower.height_mult : 1);
           this.buildingView.pxScale = this.scaleK;
+          if (e.tower && this.camOn && this.speed < FX.camera.fast_lock_from) this.peekMs = 0; // M11 올려다보기 (×2 이상 안 함)
           this.buildingView.root.setDepth(DEPTH.building);
           this.buildingViewId = b.id;
           this.buildingViewRow = b.buildingId;
@@ -807,6 +838,12 @@ export class BattleScene extends Phaser.Scene {
           if (hasText('fx.wave_warn')) this.plateText(this.L.battle.top + this.L.battle.height * 0.18, t('fx.wave_warn'), FX.wave.warn_px, FX.wave.warn_ms, true); // M8-W "우르르!"
           this.shake(FX.camera.hit_ms, FX.camera.hit_intensity);
           break;
+        case 'towerWarn':
+          // M11 "탑이 온다!" (화면 고정 · 받침) + 흔들림 (H-98) · 줄 위 건물 = core가 비움
+          this.clearStackViews();
+          if (hasText('fx.tower_warn')) this.plateText(this.L.battle.top + this.L.battle.height * 0.22, t('fx.tower_warn'), FX.tower.warn_px, FX.tower.warn_ms, true);
+          this.cameras.main.shake(FX.camera.final_ms / this.speed, FX.camera.final_intensity, true); // 마지막 건물 파괴 흔들림을 덮어씀
+          break;
         case 'waveEnd':
           for (const id of e.vanished) this.vanishStackView(id); // M8-W 착지로 웨이브 끝 — 위 건물 흩어지며 사라짐
           break;
@@ -819,7 +856,8 @@ export class BattleScene extends Phaser.Scene {
           this.removeBuildingView(false);
           if (this.fxOn.shake) { this.shake(FX.camera.final_ms, FX.camera.final_intensity); this.fxCount += 1; } // C 크게
           else this.shake(FX.camera.destroy_ms, FX.camera.destroy_intensity); // M1
-          if (e.chain >= 2 && hasText('fx.wave_chain')) {
+          if (e.tower) this.towerBreakFx(e.debrisReward);
+          else if (e.chain >= 2 && hasText('fx.wave_chain')) {
             const W = FX.wave; // M8-W 연쇄 "와르르 ×N" (H-88 · 연쇄마다 커짐)
             this.plateText(battleToScreenY(this.L, e.y) - this.px(140), t('fx.wave_chain', { n: e.chain }), W.chain_px * (1 + W.chain_grow * (e.chain - 2)), W.chain_ms);
           } else this.crumbleText(battleToScreenY(this.L, e.y) - this.px(140));
@@ -1320,6 +1358,18 @@ export class BattleScene extends Phaser.Scene {
     if (fixed && this.camOn) box.setScrollFactor(0, 0, true); // M9 화면에 붙는 글자 (우르르!)
     this.fxCount += 1;
     this.tweens.add({ targets: box, y: y - this.px(110), alpha: { from: 1, to: 0 }, scale: { from: 1.25, to: 1 }, duration: ms, ease: 'Quad.easeOut', onComplete: () => box.destroy(true) });
+  }
+
+  /** M11 탑 와르르 — "탑 와르르!" (받침 · 화면 고정) + 큰 흔들림 + 잔해 "+N" (H-98 · 층 와르르 = M8-D 그대로) */
+  private towerBreakFx(reward: number): void {
+    const T = FX.tower;
+    const y = this.L.battle.top + this.L.battle.height * 0.38; // 스테이지 알림 (위) 아래
+    if (hasText('fx.tower_break')) this.plateText(y, t('fx.tower_break'), T.break_px, T.break_ms, true);
+    if (reward > 0 && hasText('fx.tower_bonus')) {
+      const n = this.floatText(this.L.width / 2, y + this.px(170), t('fx.tower_bonus', { n: reward }), COLOR.popup, this.px(84), 900, T.break_ms);
+      if (this.camOn) n.setScrollFactor(0);
+    }
+    this.cameras.main.shake(T.break_shake_ms / this.speed, T.break_shake_intensity, true); // 파괴 흔들림을 덮어씀
   }
 
   /** M2 D — "N HIT!" (2타부터 · 칠 때마다 튕김 · 마지막 타격 뒤 combo.ms 지나면 숨김) */

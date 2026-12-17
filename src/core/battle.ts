@@ -95,6 +95,8 @@ export interface BuildingState {
   floorHp: number[];
   /** M8 층마다 처음 HP (아래층부터 · 그리기용 — HP 바 = 지금 층 HP ÷ 이 값) */
   floorMax: number[];
+  /** M11 탑 착지 데미지 상한 = 기본 건물 HP (보통 건물 꽉 찬 HP — H-98 ②) · 탑만 */
+  landHpCap?: number;
 }
 
 /** M7-E 치트 (`?cheat` · [프로토만]) — 시트 값을 덮기만 · 세이브 안 함 (docs/dev.md §6) */
@@ -120,21 +122,23 @@ export type BattleEvent =
   | { type: 'stageClear'; stage: number; wasChallenge: boolean }
   | { type: 'autoAdvance'; on: boolean }
   /** M8: floors = 층수 · floorHp = 층마다 HP (아래층부터 · 합 = hp) */
-  | { type: 'spawn'; buildingId: number; hp: number; floors: number; floorHp: number[] }
+  | { type: 'spawn'; buildingId: number; hp: number; floors: number; floorHp: number[]; tower?: true }
   | { type: 'jump'; kind: JumpKind; apex: number }
   /** combo = 같은 건물에서 이어진 연타 수 (1부터) — 표시용, 판정에는 쓰지 않음 (docs/dev.md §4) */
   | { type: 'strike'; arm: number; damage: number; buildingId: number; hpLeft: number; combo: number; source: StrikeSource; floorHpLeft: number }
   /** M8: 맨 아래층 HP 0 (지붕 아님) — floor = 깨진 층 (1부터 · 아래층부터) · 넘친 데미지는 버림 */
   | { type: 'floorBreak'; buildingId: number; floor: number; floorsLeft: number; hpLeft: number }
   /** M8-W (H-88): chain = 웨이브 안에서 착지 없이 연달아 깬 수 (1부터) · bonus = 연쇄 보너스 잔해 (debrisReward에 포함) */
-  | { type: 'destroy'; buildingId: number; y: number; debrisReward: number; chain: number; bonus: number }
+  | { type: 'destroy'; buildingId: number; y: number; debrisReward: number; chain: number; bonus: number; tower?: true }
   /** M8-W 웨이브 시작 (2채 이상일 때만) — ids = 아래부터 (spawn 이벤트 뒤) */
   | { type: 'waveStart'; count: number; ids: number[] }
   /** M8-W 웨이브 끝 (2채 이상 웨이브만) — cleared = 다 깸 · landed = 맨 아래 착지 (land_ends_wave → vanished = 사라진 위 건물) */
   | { type: 'waveEnd'; reason: 'cleared' | 'landed'; vanished: number[] }
   /** M9 (H-95) 최고 높이 신기록 — 점프 한 번의 최고 머리 높이가 기록 + record.min_step 이상 · bonus = wallet에 바로 */
   | { type: 'record'; height: number; prev: number; bonus: number }
-  | { type: 'land'; buildingId: number; damage: number; antHp: number }
+  | { type: 'land'; buildingId: number; damage: number; antHp: number; tower?: true }
+  /** M11 탑 경고 (H-98) — 스테이지 마지막 건물을 깬 순간 (N번째 클리어) · 쉼 뒤 탑 1채 */
+  | { type: 'towerWarn'; floors: number }
   | { type: 'antDown'; stage: number }
   | { type: 'tapIgnored'; reason: TapIgnoredReason }
   /** M5: 도움닫기 시작 — 끝나면 자동 점프 · 그 사이 탭 = 바로 강점프 (skip — I-20) · 깔리면 취소 */
@@ -190,6 +194,12 @@ export class BattleSim {
   stage: StageState;
   /** 다음 건물이 떨어지기까지 남은 시간 (건물이 없을 때만 줄어듦) */
   spawnTimer = 0;
+  /** M11 (H-98) 지난 탑 뒤 클리어 수 (세이브 안 함 [프로토만]) */
+  clearsSinceTower = 0;
+  /** M11 다음 생성 = 탑 (경고 뒤 쉼) */
+  towerPending = false;
+  /** M11 이번 클리어 = 탑이 끝난 클리어 (셈 0으로) */
+  private towerJustDone = false;
   /** 누적 시뮬레이션 시간 (초) */
   time = 0;
   /** 누적 파괴 수 (스테이지가 바뀌어도 이어짐 — 확인 · 측정용) */
@@ -416,6 +426,17 @@ export class BattleSim {
     return typeof this.cfg.battle.record?.min_step === 'number';
   }
 
+  /** M11 탑 켬 = battle.tower.every_clears 숫자 */
+  get towerOn(): boolean {
+    return typeof this.cfg.battle.tower?.every_clears === 'number';
+  }
+
+  /** M11 이번 클리어가 탑 차례 (N번째) */
+  private get towerDue(): boolean {
+    const every = this.cfg.battle.tower?.every_clears;
+    return typeof every === 'number' && this.clearsSinceTower + 1 >= every;
+  }
+
   /** M9 점프 한 번의 최고 머리 → 오름이 끝나는 스텝에 기록과 비교 (오르는 동안 여러 번 안 울림) */
   private trackRecord(wasRise: boolean): void {
     if (!this.recordOn) return;
@@ -539,7 +560,10 @@ export class BattleSim {
       else bld.y -= bld.fallSpeed * dt;
     } else {
       bld.lingerTimer -= dt;
-      if (bld.lingerTimer <= EPS) {
+      if (bld.lingerTimer <= EPS && bld.isBoss) {
+        this.towerJustDone = true; // M11 탑 착지 → 머무름 끝 = 클리어 (탑 보너스 없음)
+        this.clearStage();
+      } else if (bld.lingerTimer <= EPS) {
         this.building = null;
         const next = this.stack.shift(); // M8-W land_ends_wave 끔 = 줄이 이어짐
         if (next) this.building = next;
@@ -1104,6 +1128,17 @@ export class BattleSim {
    * → 아래부터 위로 건물 · 층수 (M8 순서 그대로) · 맨 아래 = building · 나머지 = stack. 칸 빈칸 = 1채 (지금 그대로)
    */
   private spawnBuilding(): void {
+    if (this.towerPending) {
+      // M11 탑 = 단독 1채 · 웨이브 크기 · 풀 뽑기 난수 안 씀 (H-98)
+      this.waveCount = 1;
+      this.waveGap = 0;
+      this.waveChain = 0;
+      this.stack = [];
+      const b = this.makeTower();
+      this.building = b;
+      this.events.push({ type: 'spawn', buildingId: b.id, hp: b.hp, floors: b.floors, floorHp: [...b.floorHp], tower: true });
+      return;
+    }
     const sr = stageRow(this.cfg.stages, this.stage.stage);
     const min = sr.wave_min ?? 1;
     const max = Math.max(min, sr.wave_max ?? min);
@@ -1151,6 +1186,39 @@ export class BattleSim {
     };
   }
 
+  /**
+   * M11 탑 (H-98) = 그 스테이지 stages.building_id 행 × 정수 % — HP = floor(HP × hp_pct ÷ 100) (층마다 M8 식) · 무게 · 낙하 × % ÷ 100 ·
+   * 잔해 = floor(잔해 × reward_pct ÷ 100) · isBoss = true · 착지 데미지 상한 = 기본 HP
+   */
+  private makeTower(): BuildingState {
+    const T = this.cfg.battle.tower!;
+    const row = buildingForStage(this.cfg, this.stage.stage);
+    const hp = Math.max(1, Math.floor((row.hp * T.hp_pct) / 100));
+    const floors = Math.max(1, Math.min(T.floors, hp));
+    const per = Math.floor(hp / floors);
+    const floorHp = Array.from({ length: floors }, (_, i) => (i === 0 ? hp - per * (floors - 1) : per));
+    return {
+      id: this.nextBuildingId++,
+      buildingId: row.building_id,
+      name: row.name,
+      weight: (row.weight * T.weight_pct) / 100,
+      debrisReward: Math.floor((row.debris_reward * T.reward_pct) / 100),
+      isBoss: true,
+      y: this.cfg.battle.building.spawn_bottom_ratio,
+      hp,
+      maxHp: hp,
+      fallSpeed: (row.fall_speed * T.fall_pct) / 100,
+      state: 'falling',
+      lingerTimer: 0,
+      defendN: 0,
+      pauseLeft: 0,
+      floors,
+      floorHp,
+      floorMax: [...floorHp],
+      landHpCap: row.hp,
+    };
+  }
+
   /** M8-W 위 건물 자리 = 아래 꼭대기 (밑면 + 건물 키) + gap (정수화 시점 = 1e-6 반올림) · y > 1이어도 자르지 않음 (M9) */
   private restack(): void {
     const b = this.building;
@@ -1176,7 +1244,7 @@ export class BattleSim {
     const pct = w ? Math.min(w.chain_bonus_cap_pct, w.chain_bonus_pct * (this.waveChain - 1)) : 0;
     const bonus = pct > 0 ? Math.floor((b.debrisReward * pct) / 100) : 0;
     const reward = b.debrisReward + bonus;
-    this.events.push({ type: 'destroy', buildingId: b.id, y: b.y, debrisReward: reward, chain: this.waveChain, bonus });
+    this.events.push({ type: 'destroy', buildingId: b.id, y: b.y, debrisReward: reward, chain: this.waveChain, bonus, ...(b.isBoss ? { tower: true as const } : {}) });
     // M4: 잔해는 운반 예약 → carry_delay_s 뒤 deposit (H-17 질문 2 — core가 도착 시각을 정함)
     // M7-E (I-30) 운반 개미 K마리로 나눔 — floor(R ÷ K) · 나머지 = 마지막 개미 (합 = R) · 개미 i 도착 = + i × 간격
     if (reward > 0 && this.pileOn) this.pile += reward; // M10 굴 앞 더미 (바로 · H-92)
@@ -1195,7 +1263,11 @@ export class BattleSim {
     this.stage.destroyed += 1;
     this.totalDestroyed += 1;
     if (this.stage.destroyed >= this.stage.toClear) {
-      this.clearStage();
+      if (b.isBoss) {
+        this.towerJustDone = true; // M11 탑 깸 → 클리어
+        this.clearStage();
+      } else if (this.towerDue) this.startTowerRest();
+      else this.clearStage();
     } else {
       const next = this.stack.shift(); // M8-W 줄: 바로 다음이 맨 아래 (생성 대기 없음)
       if (next) this.building = next;
@@ -1220,19 +1292,33 @@ export class BattleSim {
       this.events.push({ type: 'waveEnd', reason: 'landed', vanished });
     }
     b.lingerTimer = bc.building.landed_linger_s;
-    const damage = Math.ceil(b.hp * bc.landing_damage_coeff);
+    const damage = Math.ceil((b.landHpCap !== undefined ? Math.min(b.hp, b.landHpCap) : b.hp) * bc.landing_damage_coeff); // M11 탑 = 기본 HP만큼 상한 (H-98 ②)
     if (!this.cheat.infiniteHp) a.hp = Math.max(0, a.hp - damage); // M7-E 치트 체력 무한
     this.toGround();
-    this.events.push({ type: 'land', buildingId: b.id, damage, antHp: a.hp });
+    this.events.push({ type: 'land', buildingId: b.id, damage, antHp: a.hp, ...(b.isBoss ? { tower: true as const } : {}) });
     if (a.hp <= 0) {
       a.phase = 'down';
       a.downTimer = bc.ant.down_duration_s;
       this.events.push({ type: 'antDown', stage: this.stage.stage });
     }
+    // M11 탑 실패 = 착지 머무름 (landed_linger_s) 끝에 보너스 없이 스테이지 클리어 (H-98 ①) · 쓰러지면 지금 후퇴 그대로
+  }
+
+  /** M11 탑 차례 — 클리어 대신 경고 · 쉼 뒤 탑 1채 (H-98) */
+  private startTowerRest(): void {
+    this.towerPending = true;
+    this.building = null;
+    this.stack = [];
+    if (this.waveCount >= 2) this.events.push({ type: 'waveEnd', reason: 'cleared', vanished: [] });
+    this.spawnTimer = this.restDelay();
+    this.events.push({ type: 'towerWarn', floors: Math.max(1, this.cfg.battle.tower!.floors) });
   }
 
   private clearStage(): void {
     const s = this.stage;
+    if (this.towerOn) this.clearsSinceTower = this.towerJustDone ? 0 : this.clearsSinceTower + 1; // M11 셈 (H-98)
+    this.towerJustDone = false;
+    this.towerPending = false;
     const wasChallenge = s.challenging;
     this.events.push({ type: 'stageClear', stage: s.stage, wasChallenge });
     if (wasChallenge) {
@@ -1269,6 +1355,7 @@ export class BattleSim {
     s.stage = stage;
     s.destroyed = 0;
     s.toClear = row.buildings_to_clear;
+    this.towerPending = false; // M11 후퇴 · 재시작 = 대기 탑 취소 (셈 그대로)
     this.building = null;
     this.stack = []; // M8-W 후퇴 · 클리어 = 줄 비움
     this.waveCount = 1;
