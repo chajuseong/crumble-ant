@@ -108,6 +108,14 @@
     "record": {
       "min_step": 0.05,
       "debris_per_height": 100
+    },
+    "tower": {
+      "every_clears": null,
+      "floors": 6,
+      "hp_pct": 200,
+      "weight_pct": 200,
+      "fall_pct": 70,
+      "reward_pct": 300
     }
   },
   "stage": {

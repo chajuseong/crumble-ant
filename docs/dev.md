@@ -1,6 +1,7 @@
 # 와르르 개미 — 개발 기준 문서 (단일 기준)
 
-> 문서 버전: v0.38 (2026-12-08) — **M9 C 켬 (H-95 줄인 안)**: 천장 2 · follow_line 0.6 · min_step 0.05 · 보너스 100/높이 (측정 — 1000은 자동 −3분) · 신기록 = 점프마다 1번 (규칙 글 맞춤) · 카메라 ≤ 개미 발 · 신기록! 화면 고정 · 시드 5개 표 · 완료 조건
+> 문서 버전: v0.39 (2026-12-17) — **M11 탑 건물 키 (꺼진 채 — I-36 · H-98)**: battle.tower.every_clears (빈칸) · floors 6 · hp_pct 200 · weight_pct 200 · fall_pct 70 · reward_pct 300 · fx tower.* · 문구 3 · 보너스 관문 규칙 · 이벤트 towerWarn · spawn · destroy · land tower · 연출 · 완료 조건
+> v0.38 (2026-12-08) — **M9 C 켬 (H-95 줄인 안)**: 천장 2 · follow_line 0.6 · min_step 0.05 · 보너스 100/높이 (측정 — 1000은 자동 −3분) · 신기록 = 점프마다 1번 (규칙 글 맞춤) · 카메라 ≤ 개미 발 · 신기록! 화면 고정 · 시드 5개 표 · 완료 조건
 > v0.37 (2026-12-08) — **M9 높이 연출 · 신기록 키 (꺼진 채 — I-29 · H-95 줄인 안)**: battle.jump.ceiling_y 1 · battle.camera.follow_line (빈칸) · battle.record.min_step (빈칸) · debris_per_height 0 · fx camera.* · record.* · height.* · 문구 4 · 카메라 목표 · 신기록 규칙 · 이벤트 record · 세이브 best_height · 연출 · 완료 조건
 > v0.36 (2026-12-01) — **M10 C 켬 (H-92)**: 일개미 5마리 · 20 · 4초 · 강화 3행 (숫자 +1 × 10 · 빠르기 +10% × 10 · 재화량 +12% × 5) · 쓸기 표 (강화 다 산 시각 · 더미 · 늦은 Lv) · 완료 조건
 > v0.35 (2026-12-01) — **M10 일개미 강화 + 굴 앞 더미 키 (꺼진 채 — I-31 · H-92)**: economy.workers · carry_cap · trip_s (빈칸 = 지금 운반 길) · stat worker_count · worker_speed · worker_yield (행은 C) · fx pile.* · worker.load_px · nest.dot_* · 문구 9 · 더미 · 왕복 규칙 · 세이브 `pile` · 연출 · 완료 조건
@@ -204,8 +205,11 @@ art/production/ (원본) · art/game/ (게임용) — 아트가 들어올 때 �
 | battle.wave.land_ends_wave | bool | **M8-W (H-88 ②)** 맨 아래 착지 = 그 웨이브 끝 (위 건물 사라짐 · 깬 수 아님) — 끄면 줄이 이어져 후퇴 폭증 (측정: 자동 15 → 30 ~ 42) | TRUE |
 | battle.camera.follow_line | float? (0 ~ 1] | **M9 (H-95)** 카메라 목표 높이 = `max(0, 개미 머리 − 이 값)` (**core 파생값** — 과녁 자리 · 탭 변환에 씀 · 움직임 = view) · 빈칸 = 카메라 고정 (지금) | 빈칸 (C 0.6) |
 | battle.record.min_step · debris_per_height | float? · int (≥ 0) | **M9 (H-95)** 최고 높이 신기록 = 개미 머리 최고 높이가 이전 기록보다 `min_step` 이상 높을 때 (빈칸 = 끔) · 보너스 잔해 = `round(늘어난 높이 × debris_per_height)` (0 = 없음) — 높이는 (점프력 Lv × 점프 종류)로 정해져 신기록 횟수가 유한 (파밍 불가) | 빈칸 · 0 (C 0.05 · **100** — 측정: 1000은 첫 자동 점프 +490이 초반을 당겨 자동 st 8 −3분) |
+| battle.tower.every_clears | int? (≥ 1) | **M11 (I-36 · H-98)** 스테이지 클리어 **이 횟수마다** 스테이지 끝 단독 마무리 탑 1채 · 빈칸 = 끔 (지금) | 빈칸 (C 3) |
+| battle.tower.floors · hp_pct · weight_pct · fall_pct · reward_pct | int · int · int · int (1 ~ 100) · int | **M11** 탑 = 그 스테이지 `stages.building_id` 건물 × 배수 (**새 건물 행 없음** — `bld_tower` = 이미 "시청 (노을)") · 층수 · HP % · 무게 % (받치기 덜 올라감) · 낙하 % (천천히 떨어지는 무거운 탑) · 잔해 % (깼을 때만) | 6 · 200 · 200 · 70 · 300 |
 
 - **M9 높이 규칙 (H-95 — 줄인 안 · 점프력 · 경제 · 판정 그대로)**: 완벽 점프 최고점 = `min(점프 × perfect_height_mult, ceiling_y − 개미 키)` · **카메라 목표 = core 파생값** `camTarget = max(0, 머리 − follow_line)` (매 스텝 · follow_line 빈칸 = 0) — 과녁 자리 범위 · 탭 화면 → 월드 변환이 이 값을 씀 (view 카메라가 부드럽게 따라가도 판정은 core 값) · **신기록** = **점프마다 1번** (상승 → 낙하로 바뀌는 스텝) 그 점프의 머리 최고 높이 ≥ 기록 + `min_step` → 기록 = 그 높이 (정수화 = 1e-6 반올림) · `record` 이벤트 (높이 · 보너스) · 보너스 = wallet에 바로 · 기록은 세이브 `best_height` (선택 칸 · 옛 세이브 = 0) · 좌표계는 그대로 (y = 0 지면 · 1 = 전투 구역 높이 · 1 넘으면 화면 위)
+- **M11 탑 규칙 (H-98 — "보너스 관문")**: `every_clears` 숫자일 때만 · 스테이지 마지막 건물을 깨 `destroyed ≥ toClear`이고 **이번이 N번째 클리어**면 (`clearsSinceTower + 1 ≥ every_clears`) 클리어 대신 → `towerWarn` (쉼 `wave_rest_s` 시작) → 쉼 뒤 **탑 1채 단독** (웨이브 크기 · 풀 뽑기 **난수 안 씀**) · 탑 = 그 스테이지 `stages.building_id` 행: HP = floor(HP × hp_pct ÷ 100) (층마다 M8 식) · 무게 × weight_pct ÷ 100 · 낙하 × fall_pct ÷ 100 · 잔해 = floor(잔해 × reward_pct ÷ 100) · `isBoss` = true · **깸** = 탑 잔해 (지금 운반 · 더미 길) → 스테이지 클리어 · **착지** = 데미지 = ceil(min(남은 HP, 기본 HP) × `landing_damage_coeff`) (**보통 건물 꽉 찬 HP만큼 상한**) → 살아 있으면 스테이지 클리어 (탑 보너스 없음) · 쓰러지면 지금 후퇴 · 재시작 그대로 · 셈 `clearsSinceTower` = 클리어마다 +1 · 탑이 끝난 클리어 = 0 · 후퇴 · 재시작 = 대기 탑 취소 (셈 그대로) · **세이브 안 함 [프로토만]** (새로고침 = 0부터 · Unity 때 세이브 칸 — H-98 ⑥) · 꺼진 채 (빈칸) = 지금 그대로
 | stage.beyond_last_row | string | 표 끝 넘으면 처리 — `repeat_last`만 | repeat_last |
 | input.strip_tap_slop_ratio · strip_tap_max_ms | float · int | 띠 탭 판정 (거리 · 시간) | 0.015 · 350 |
 | input.strip_swipe_min_dy_ratio · strip_swipe_max_ms | float · int | 띠 아래 스와이프 판정 | 0.03 · 700 |
@@ -291,6 +295,9 @@ px = 1080폭 기준 (view가 프레임 폭에 비례해 줄임) · ms = 밀리�
 | camera.follow_ms · down_ms · fast_lock_from · far_alpha | int · int · float · float | **M9 (H-95)** 카메라가 core 목표 높이로 올라가는 · 내려오는 시간 (그림만 · ease) · 배속이 이 값 이상이면 매달림 높이에서만 (오르내림 안 따라감 — 어지러움) · 띠 위 "먼 땅" 진하기 | 180 · 420 · 2 · 0.55 [가정] |
 | record.line_alpha · text_px · ms | float · float · int | **M9** 최고 높이 선 (점선 · 월드 y) 진하기 · "신기록!" 글자 크기 (받침 + 테두리) · 시간 | 0.7 · 110 · 900 [가정] |
 | height.text_px · meters_per_unit | float · float | **M9** 높이 표시 글자 크기 · m 환산 (머리 높이 × 이 값) | 44 · 10 [가정] |
+| tower.height_mult · draw_w | float · float | **M11 (H-98)** 탑 그림 높이 = 건물 키 × 이 값 · 폭 배율 (그림만 · core 판정 = 밑면 · 판정 폭 그대로) | 2.5 · 1.5 [가정] |
+| tower.warn_px · warn_ms · peek_ms · peek_hold_ms | float · int · int · int | **M11** "탑이 온다!" 크기 · 시간 · 올려다보기 (카메라가 탑 꼭대기까지 오르내리는 시간 · 꼭대기에서 멈춤 — ×`camera.fast_lock_from` 이상 = 안 함) | 130 · 1400 · 700 · 500 [가정] |
+| tower.break_px · break_ms · break_shake_ms · break_shake_intensity | float · int · int · float | **M11** "탑 와르르!" 크기 · 시간 · 흔들림 | 150 · 1200 · 420 · 0.018 [가정] |
 | wave.warn_px · warn_ms | float · int | **M8-W (H-88)** 웨이브 시작 (2채 이상) "우르르!" 글자 크기 (1080폭 · 받침 + 테두리) · 시간 | 120 · 900 [가정] |
 | wave.chain_px · chain_grow · chain_ms | float · float · int | **M8-W** "와르르 ×N" (연쇄 2부터) 글자 크기 · 연쇄 하나마다 + 비율 · 시간 | 96 · 0.12 · 800 [가정] |
 | wave.vanish_ms · more_px | int · float | **M8-W** 착지로 웨이브 끝 — 위 건물이 흩어지며 사라지는 시간 · 위쪽 "▲ +N" (화면 밖 줄 건물 수) 글자 크기 | 450 · 56 [가정] |
@@ -412,6 +419,7 @@ pivot · socket · grip = `art/game` 납품본 측정값 · draw_h · anchor · 
 | upgrade.fx · upgrade.now .{max_hp · push_power · auto_defend} | string | **M7-E** 강화 3종 효과 (행은 C) | `체력 {a} → {b}` · `받치는 힘 +{a}% → +{b}%` · `자동 받치기 {a}% → {b}%` · `체력 {a}` … |
 | upgrade.fx · upgrade.now .{worker_count · worker_speed · worker_yield} | string | **M10** 일개미 강화 3종 효과 (행은 C · 개미굴 화면) | `일개미 {a} → {b}마리` · `빠르기 +{a}% → +{b}%` · `재화량 +{a}% → +{b}%` · `일개미 {a}마리` … |
 | hud.height · hud.record · fx.record · fx.record_bonus | string | **M9 (H-95)** 높이 표시 (카메라가 올라갔을 때) · 최고 높이 선 옆 · 신기록 · 보너스 | `{m}m` · `최고 {m}m` · `신기록!` · `+{n}` |
+| fx.tower_warn · fx.tower_break · fx.tower_bonus | string | **M11 (H-98)** 탑 경고 · 탑 깸 · 탑 잔해 | `탑이 온다!` · `탑 와르르!` · `+{n}` |
 
 - `{n}` = 숫자 자리 · `{label}` = 메뉴 이름 자리 (`toast.menu_wip`) · `{a}` · `{b}` · `{max}` = 강화 효과 · 최대 Lv — **view가 core 값으로 채움** (H-05 ⑤-4)
 
@@ -421,15 +429,16 @@ pivot · socket · grip = `art/game` 납품본 측정값 · draw_h · anchor · 
 | stageStart | stage · reason (init / advance / repeat / retreat / restart / challenge) | 스테이지 시작 |
 | stageClear | stage · wasChallenge | 파괴 수가 buildings_to_clear에 닿았을 때 |
 | autoAdvance | on | auto_advance가 바뀔 때 |
-| spawn | seq · building_id · hp · **floors · floorHp** (M8) | 건물 생성 (seq = 화면에 나온 순번) · M8: 층수 · 층마다 HP (아래층부터 · 합 = hp) |
+| spawn | seq · building_id · hp · **floors · floorHp** (M8) · **tower** (M11) | 건물 생성 (seq = 화면에 나온 순번) · M8: 층수 · 층마다 HP (아래층부터 · 합 = hp) · M11: tower = 탑 (불리언) |
 | jump | kind (auto / strong / **perfect** — I-24 링 PERFECT) · apex | 점프 시작 |
 | strike | arm (1 ~ 4) · damage · hpLeft · **combo** · **source** (M7: auto · target · bonus) · **floorHpLeft** (M8 — 맨 아래층 남은 HP) | 팔 1타. combo = 같은 건물에서 이어진 연타 수 (1부터). 마지막 타격 뒤 `battle.combo_window_s` 안에 다음 타격이면 +1, 아니면 1. 건물 파괴 · 착지 · 스테이지 시작 때 0 (M2 · H-10) |
-| destroy | seq · y · debrisReward · **chain · bonus** (M8-W) | 건물 HP 0 (M8: 지붕 층 HP 0) · M8-W: chain = 웨이브 안 연쇄 수 (1부터) · bonus = 연쇄 보너스 잔해 (debrisReward에 포함) |
+| destroy | seq · y · debrisReward · **chain · bonus** (M8-W) · **tower** (M11) | 건물 HP 0 (M8: 지붕 층 HP 0) · M8-W: chain = 웨이브 안 연쇄 수 (1부터) · bonus = 연쇄 보너스 잔해 (debrisReward에 포함) · M11: tower = 탑 깸 (debrisReward = 탑 잔해) |
 | **waveStart** (M8-W) | count · seqs (아래부터) | 웨이브 시작 — 줄 건물 N채 (첫 건물 spawn 바로 뒤 · 위 건물도 각각 spawn) · count 1이면 안 보냄 (꺼진 채 = 이벤트 그대로) |
 | **waveEnd** (M8-W) | reason (cleared · landed) · vanished (seq 목록) | 웨이브 끝 — 다 깸 · 맨 아래 착지 (`land_ends_wave` → 위 건물 사라짐) · count 1 웨이브는 안 보냄 |
 | **record** (M9) | height · prev · bonus | 최고 높이 신기록 — 점프마다 1번 (상승 → 낙하 순간 · 그 점프 머리 최고 ≥ 기록 + `record.min_step`) — height = 새 기록 · prev = 이전 · bonus = `round((height − prev) × debris_per_height)` (wallet에 바로) · `min_step` 빈칸이면 안 보냄 |
 | **floorBreak** (M8) | seq · floor (1부터 · 아래층부터) · floorsLeft · hpLeft | 맨 아래층 HP 0 → 그 층만 와르르 (지붕 아님) · 넘친 데미지 버림 · 뒤이어 위층 내려앉음 (그림만) |
-| land | seq · damage · antHp | 건물 착지 — damage = ceil(남은 HP × 계수) (정수화 시점 · M8: 남은 층 HP 합) |
+| land | seq · damage · antHp · **tower** (M11) | 건물 착지 — damage = ceil(남은 HP × 계수) (정수화 시점 · M8: 남은 층 HP 합) · M11: tower = 탑 착지 (데미지 상한 = 기본 HP) |
+| **towerWarn** (M11) | floors | 탑 경고 — 스테이지 마지막 건물을 깬 순간 (N번째 클리어) · 쉼 뒤 탑 1채 |
 | antDown | stage | 개미 HP 0 |
 | tapIgnored | reason (airborne / cooldown / down / pinned / **noChance** / **noBuilding** — M7) | 탭을 무시할 때 (M7: 기회 없음 · 건물 없음 · 위쪽 빈 곳) |
 | **windupStart** (M5) | — | 도움닫기 시작 (지면 · 건물이 떨어지는 중 · `windup_s` > 0). 남은 시간 = `ant.windupLeft`. 깔리면 (land) 취소 · 다음 건물이 떨어지면 처음부터. 스테이지 시작 · 후퇴 · 재시작 · [도전] · 기절 회복 뒤 첫 점프에도 (H-34) |
@@ -509,6 +518,8 @@ pivot · socket · grip = `art/game` 납품본 측정값 · draw_h · anchor · 
 | **M10** [굴] 점 · 개미굴 일개미 칸 (H-92) | 매 프레임 (더미 · 지갑 · Lv) | — | [굴] 버튼 오른쪽 위 점 (일개미 강화를 살 수 있거나 더미 ≥ `nest.dot_pile`) · 개미굴 화면 = 일개미 강화 3줄 (전투 강화 패널과 같은 줄 모양) + 더미 양 + 지금 일개미 | `fx_config` nest.dot_* · `nest.*` · `upgrade.*.worker_*` |
 | **M9** 카메라 (H-95) | 매 프레임 core `camTarget` | 오름 0.18초 · 내림 0.42초 | 땅 · 하늘 · 건물 · 개미 · 연출이 한 층으로 위아래 (HUD · 띠 · 메뉴 고정) · 올라가면 띠 위 "먼 땅" 그라데이션 · 화면 위 줄 건물이 보임 (▲ +N은 화면 밖만) · 배속 ≥ `fast_lock_from` = 매달림 높이에서만 · **카메라 ≤ 개미 발** (×3 착지가 카메라보다 빨라도 개미가 띠 뒤로 숨지 않음) | `fx_config` camera.* · `battle.camera.follow_line` |
 | **M9** 높이 표시 · 최고 높이 선 · 신기록! (H-95) | 카메라 > 0 · record | 신기록 0.9초 | 카메라가 올라가면 HUD 아래 "{m}m" · 최고 높이 = 점선 (월드 y · "최고 {m}m") · 신기록 = 받침 글자 "신기록!" + "+N" (보너스 있을 때 · 그 순간 머리 위 **화면 자리에 고정** — 카메라가 내려와도 HUD와 안 겹침) | `fx_config` record.* · height.* · `hud.height` · `hud.record` · `fx.record*` |
+| **M11** 탑 경고 · 올려다보기 (H-98) | towerWarn · spawn (tower) | 경고 1.4초 · 올려다보기 0.7 + 0.5 + 0.7초 | "탑이 온다!" 받침 글자 (화면 고정) + 흔들림 · 탑이 나오면 카메라가 꼭대기까지 올라갔다 내려옴 (view만 · core `camTarget` 그대로 · 그동안 과녁 없음 · ×`fast_lock_from` 이상 = 안 함) · 탑 그림 = 층 쌓기 (주택) · 자르기 (다른 건물) × `height_mult` · 폭 × `draw_w` | `fx_config` tower.warn_* · peek_* · height_mult · draw_w · `fx.tower_warn` |
+| **M11** 탑 와르르 (H-98) | destroy (tower) | 1.2초 | 층 와르르 = M8-D 그대로 · 마지막 = "탑 와르르!" (받침 · 화면 고정) + 큰 흔들림 + "+N" · 착지 = 지금 착지 연출 | `fx_config` tower.break_* · `fx.tower_break` · `fx.tower_bonus` |
 | **M7** [FX] 토글 | ([FX] 패널) | — | "M7 과녁 · 타이밍 원" — 끄면 그림만 안 보임 (판정은 그대로 — 테스트용) | — |
 | **M3-E** 배속 버튼 · 가벼운 연출 | (HUD 오른쪽 아래 [×1]) · 배속 ≥ 2 | — | 누를 때마다 ×1 → ×1.5 → ×2 → ×3 → ×1. ×2 이상: 일반 타격 멈춤 · 흔들림 끔 · 일반 타격음 3타에 1번 · 공격 모션 최소 33ms | `speed.levels` · `fx_config` speed_fx.* · motion.strike.min_wall_ms · `hud.speed` |
 | **M3-C** [FX] 모션 토글 | ([FX] 패널) | — | 끄면 M3 모습 (팔 찌르기 트윈 · 점프 늘어남) | — (테스트 빌드 확인용) |
@@ -554,3 +565,4 @@ pivot · socket · grip = `art/game` 납품본 측정값 · draw_h · anchor · 
 | M8-W | 줄줄이 웨이브 (I-35 · H-88) — 건물 줄 · 받치기 무게 합침 · 웨이브 연쇄 보너스 · 착지 = 웨이브 끝 | ① A (키 · 칸 꺼진 채) · B (core · view) = 지금 그대로 (measure 기본 · `--upgrades` · `--defend --seeds 5` · `--floors` diff 0) ② 테스트 (core): 줄 자리 (gap) · 맨 아래 깨짐 → 다음이 바로 맨 아래 · 착지 = 웨이브 끝 (위 사라짐 · 깬 수 아님) · 무게 합 lift · 연쇄 수 · 보너스 정수 · 상한 · 웨이브 크기 난수 (spawn 스트림 · 고를 게 없으면 안 뽑음) · 클리어 · 후퇴 = 줄 비움 · 꺼진 채 = 이벤트 · 시각 같음 ③ **C 측정 (시드 5개 · H-79 — ✅)**: 자동 st 8 **22.4 / 23.9분** ✅ (가장 느린 시드 26.5 ≤ 30) · **손 맞으며 깬 판 10 ~ 11%** ✅ (≥ 10) · **손 후퇴 4.8 ~ 5.8** ✅ (> 1) · 손 ÷ 자동 2.7 ~ 2.8배 ✅ · 체인 셋째 73 ~ 75% ✅ (≥ 40) · 강화 다 산 시각 자동 32분 · 손 18.6분 (끔 37 · 27) · 연쇄 평균 손 3.3 (최대 6) · `--upgrades` 퇴보 0건 (`--defend --seeds 5` · `--floors` · `--upgrades`) ④ 화면 컷 (실제 플레이 순서): 우르르! → 줄 → 연쇄 ×2 · ×3 → 착지로 웨이브 끝 → 숨 고르기 · ×1 · ×3 · smoke ⑤ 이 문서 §3 · §4 · §5 · §7 | A `plan/m8w-keys` · B `m8w-stack` · C `plan/m8w-on` |
 | M10 | 일개미 강화 + 굴 앞 더미 (I-31 · H-92) | ① A (키 · 문구 · 꺼진 채) · B (core · view) = 지금 그대로 (measure 기본 · `--upgrades` · `--defend --seeds 5` · `--floors` diff 0) ② 테스트 (core): 더미 += 보상 · 번호 순 왕복 · 짐 = min(C, 더미) · 왕복 절반 deposit (floor · 재화량 %) · 빠르기 % 왕복 · 숫자 강화 = 바로 한 마리 더 · 더미 버리지 않음 (기절 · 후퇴) · 세이브 `pile` (짐 포함 · 옛 세이브 = 0) · 꺼진 채 = 이벤트 · 시각 같음 ③ **C 측정 (시드 5개)**: 자동 st 8 **24.1 / 22.8분** ✅ · 가장 느린 시드 27.0 ✅ · 손 맞으며 깬 판 **9 ~ 10%** ⚠ (공식 9 · 쓸기 10 — 기준 ≥ 10 딱 아래) · 손 후퇴 6.4 ~ 7.2 ✅ · 수동 > 자동 ✅ (2.5 ~ 2.8배) · **더미 300 처음 = 스테이지 6 ~ 11** ✅ (≥ 4) · 강화 다 산 시각 36.8 / 35.1 / 20.8분 (끔 32 / 32 / 18.6) · 더미 ≥ 300 시간 0.1 ~ 0.2분 · 퇴보 0건 ④ 화면 컷 (실제 플레이 순서 — 전투 → [굴] 점 → 개미굴 화면 강화 → 돌아옴 · 띠 더미 작음 → 큼 · 일개미 빈손 / 짐 · "+N") · smoke ⑤ 이 문서 §3 · §4 · §5 · §7 | A `plan/m10-keys` · B `m10-pile` · C `plan/m10-on` |
 | M9 | 높이 연출 · 신기록 — 줄인 안 (I-29 · H-91 · H-95) | ① A (키 · 문구 꺼진 채) · B (core · view) = 지금 그대로 (measure 기본 · `--upgrades` · `--defend --seeds 5` · `--floors` diff 0) ② 테스트 (core): 완벽 점프 천장 (ceiling_y) · 카메라 목표 = max(0, 머리 − follow_line) · 빈칸 = 0 · 신기록 (min_step 문턱 · 보너스 round · 유한 횟수) · 세이브 `best_height` (옛 세이브 = 0) · 과녁 자리 · 탭 = 카메라 목표 기준 · 꺼진 채 = 이벤트 · 시각 같음 ③ **C 측정 (시드 5개 — `--defend --seeds 5` ⑤)**: 자동 · 손 결과 = M10 C 그대로 ✅ (자동 **24.6 / 23.2분** — M10 24.1 / 22.8 · 가장 느린 시드 26.8 · 손 8.9분 · 맞으며 깬 판 손 10% · 후퇴 손 6.2 · 체인 셋째 75% · `--floors` 23.8 (M10 23.4) · `--upgrades` 퇴보 0건 · 보너스 0이면 자동 숫자 M10과 같음 = 천장 · 카메라는 결과를 안 바꿈) · 손 완벽 점프 머리 > 1 ✅ (최고 1.12 · 371번 중 5번) · 신기록 자동 3번 · 손 4.6번 · 보너스 합 자동 63 · 손 111 (60분 잔해의 0.04%) · **카메라 ≥ 0.1 시간 손 0.8% · 자동 0%** (완벽 점프 86%가 머리 0.7 전에 건물에 닿음) ④ 화면 컷 (실제 플레이 순서): 완벽 점프 → 카메라 오름 → 위 줄 보임 → 내려옴 · 최고 높이 선 · "신기록!" · ×1 · ×3 (어지러움) · smoke ⑤ 이 문서 §3 · §4 · §5 · §7 | A `plan/m9-keys` · B `m9-camera` · C `plan/m9-on` |
+| M11 | 탑 건물 — 보너스 관문 (I-36 · H-98) | ① A (키 · 문구 꺼진 채) · B (core · view) = 지금 그대로 (measure 기본 · `--upgrades` · `--defend --seeds 5` · `--floors` diff 0) ② 테스트 (core): N번째 클리어마다 · 단독 1채 (난수 안 씀) · HP · 무게 · 낙하 · 잔해 % 정수 · 착지 상한 · 실패 = 클리어 (보너스 없음) · 쓰러짐 = 후퇴 그대로 · 후퇴 = 대기 탑 취소 · 꺼진 채 = 이벤트 · 시각 같음 ③ **C 측정 (시드 5개)**: 자동 st 8 20 ~ 27 · 가장 느린 시드 ≤ 30 (**시드별 5개 따로** — 넘으면 이유 + 값 제안) · 손 맞으며 깬 판 ≥ 10% · 수동 > 자동 · 체인 셋째 ≥ 40% · 퇴보 0 · 탑 깸 자동 · 손 · 탑 착지 → 쓰러짐 · **한 시간 잔해 수입 (M9 C 대비 % — 자동 · 손) · 강화 다 산 시각** ④ 화면 컷: 경고 → 올려다보기 → 층 와르르 → 탑 와르르 · 실패 착지 · ×1 · ×3 · HP 바 · 과녁이 탑 판정 폭에 맞는지 (#87 README) · smoke ⑤ 이 문서 §3 · §4 · §5 · §7 | A `plan/m11-keys` · B `m11-tower` · C `plan/m11-on` |
