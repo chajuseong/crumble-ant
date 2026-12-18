@@ -94,8 +94,9 @@ export class BuildingView {
   /** 금이 그려지는 높이 (1층 건물 = 건물 높이 · 층 건물 = 맨 아래층 높이) */
   private crackH: number;
 
-  constructor(scene: Phaser.Scene, x: number, y: number, w: number, h: number, id: number, maxHp: number, art: BuildingArt | null = null, floorMax: number[] = [maxHp]) {
+  constructor(scene: Phaser.Scene, x: number, y: number, w: number, h: number, id: number, maxHp: number, art: BuildingArt | null = null, floorMax: number[] = [maxHp], heightMult = 1) {
     this.scene = scene;
+    this.heightMult = heightMult;
     this.art = art;
     this.w = w;
     this.h = h;
@@ -169,6 +170,9 @@ export class BuildingView {
   private pipS = 0;
 
   /** M8 층 그림 만들기 — 쌓기 (조각 3장) · 자르기 (그림 1장을 N칸) · 도형 (띠 N칸) · M8-D 층마다 왼쪽 · 오른쪽 반 (판 2조각) */
+  /** M11 탑 그림 높이 배율 (fx tower.height_mult — 자르기 · 도형만 · 쌓기 = 층수만큼 저절로 커짐) */
+  private heightMult = 1;
+
   private buildFloors(art: BuildingArt | null): void {
     const scene = this.scene;
     const N = this.floorMax.length;
@@ -220,6 +224,27 @@ export class BuildingView {
       const bottom = art.pivotY * texH;
       const roofPx = bottom * (art.cutRoof ?? 0.35);
       const lowPx = (bottom - roofPx) / (N - 1);
+      if (this.heightMult > 1) {
+        // M11 탑: 몸통을 늘이지 않고 조각을 반복해 쌓음 — 1층 = 몸통 아래 조각 · 중간층 = 지붕 바로 밑 조각 반복 · 지붕 그대로 (조각 높이 = 몸통 × 배율 ÷ (N − 1) · 몸통보다 길면 몸통)
+        const body = bottom - roofPx;
+        const sp = Math.min(body, (body * this.heightMult) / (N - 1));
+        for (let i = 0; i < N; i++) {
+          const roof = i === N - 1;
+          const [y0, y1] = i === 0 ? [bottom - sp, texH] : roof ? [0, roofPx] : [bottom - body, bottom - body + sp];
+          const natBottom = i === 0 ? 0 : roof ? -body * scale : (-body + sp) * scale; // 크롭 그대로 그렸을 때 조각 밑면
+          const base = -i * sp * scale;
+          const dy = base - natBottom;
+          const half = (sx: -1 | 1) => {
+            const img = scene.add.image(0, dy, art.key).setOrigin(0.5, art.pivotY).setScale(scale).setCrop(sx < 0 ? 0 : texW / 2, y0, texW / 2, y1 - y0);
+            if (art.tint !== null) img.setTint(art.tint);
+            return [img];
+          };
+          const ov = scene.add.image(0, dy, art.key).setOrigin(0.5, art.pivotY).setScale(scale).setCrop(0, y0, texW, y1 - y0).setTintFill(0xffffff);
+          addPart(half, ov, (roof ? roofPx : sp) * scale, 0, base);
+        }
+        this.crackH = this.floorParts[0]?.h ?? h;
+        return;
+      }
       for (let i = 0; i < N; i++) {
         const y1 = i === 0 ? texH : bottom - i * lowPx;
         const y0 = i === N - 1 ? 0 : bottom - (i + 1) * lowPx;
@@ -233,7 +258,7 @@ export class BuildingView {
       }
     } else {
       // 도형: 건물 높이를 N칸 띠로 · 맨 위 칸에 지붕 (반쪽마다 x 범위로 잘라 그림)
-      const fh = h / N;
+      const fh = (h * this.heightMult) / N;
       for (let i = 0; i < N; i++) {
         const half = (sx: -1 | 1) => {
           const g = scene.add.graphics();
@@ -422,6 +447,11 @@ export class BuildingView {
   setY(y: number): void {
     this.baseY = y;
     this.root.y = y - this.pushAnim.v;
+  }
+
+  /** M11 그린 높이 (층 조각 합 · 한 장이면 h) — 올려다보기 꼭대기 */
+  get drawnH(): number {
+    return this.floorParts.length > 0 ? this.floorParts.reduce((t, f) => t + f.h, 0) : this.h;
   }
 
   /** 맞은 건물 밑면 화면 y (밀림 빼고) — 충격 별 자리 */

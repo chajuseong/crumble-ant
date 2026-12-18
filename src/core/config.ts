@@ -112,6 +112,8 @@ export interface BattleConfig {
   /** M9 (H-95) 카메라 목표 기준선 · 최고 높이 신기록 — 빈칸 · 없음 = 끔 */
   camera?: { follow_line?: number | null };
   record?: { min_step?: number | null; debris_per_height?: number };
+  /** M11 탑 (I-36 · H-98) — every_clears 빈칸 = 끔 · 배수 = 정수 % (탑 = 그 스테이지 stages.building_id 행 × %) */
+  tower?: { every_clears?: number | null; floors: number; hp_pct: number; weight_pct: number; fall_pct: number; reward_pct: number };
   /** 연타가 이어지는 시간 (같은 건물 · 마지막 타격 뒤) — M2 D, 결과에는 영향 없음 */
   combo_window_s: number;
   arm_order_resets_each_jump: boolean;

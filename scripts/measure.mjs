@@ -295,14 +295,14 @@ try {
     const play = (cfg, { policy = "cheap", hand = false, mash = false, minutes = 60 } = {}) => {
       const sim = new BattleSim(structuredClone(cfg), 1);
       const rows = cfg.upgrades.rows, first = {}, plan = [], perDown = [];
-      const r = { earned: 0, retreats: 0, downs: 0, lands: 0, destroyed: 0, low: 0, clears: 0, clearsHit: 0, spawned: 0, dHand: 0, dAuto: 0, lHand: 0, lAuto: 0, seq: 0, pos: [0, 0, 0, 0], posHit: [0, 0, 0, 0], batch: 0, tHit: 0, tAll: 0, strong: 0, jumpsB: 0, whiff: 0, ringJ: 0, ringT: 0, plainJ: 0, plainT: 0, records: 0, recBonus: 0, maxHead: 0, hiJ: 0, perfJ: 0, peak: 0, kind: "", pk: [0, 0, 0], camS: 0, steps: 0 };
+      const r = { earned: 0, retreats: 0, downs: 0, lands: 0, destroyed: 0, low: 0, clears: 0, clearsHit: 0, spawned: 0, dHand: 0, dAuto: 0, lHand: 0, lAuto: 0, seq: 0, pos: [0, 0, 0, 0], posHit: [0, 0, 0, 0], batch: 0, tHit: 0, tAll: 0, strong: 0, jumpsB: 0, whiff: 0, ringJ: 0, ringT: 0, plainJ: 0, plainT: 0, tw: 0, tD: 0, tL: 0, tDown: 0, tSec: 0, tStart: 0, tBonus: 0, lastTower: false, allMax: undefined, records: 0, recBonus: 0, maxHead: 0, hiJ: 0, perfJ: 0, peak: 0, kind: "", pk: [0, 0, 0], camS: 0, steps: 0 };
       let landsSince = 0, wall = 0, jumpB = false, touched = false, ringNext = false, jRing = false, jTgt = false;
       const handle = (ev) => { for (const e of ev) {
         if (e.type === "deposit") r.earned += e.amount;
-        else if (e.type === "spawn") r.spawned++;
-        else if (e.type === "land") { r.lands++; landsSince++; }
-        else if (e.type === "destroy") { r.destroyed++; if (sim.ant.hp <= sim.ant.maxHp * 0.3) r.low++; }
-        else if (e.type === "antDown") { r.downs++; perDown.push(landsSince); }
+        else if (e.type === "spawn") { r.spawned++; if (e.tower) { r.tw++; r.tStart = wall; } } // M11 탑
+        else if (e.type === "land") { r.lands++; landsSince++; r.lastTower = !!e.tower; if (e.tower) { r.tL++; r.tSec += wall - r.tStart; } }
+        else if (e.type === "destroy") { r.destroyed++; if (sim.ant.hp <= sim.ant.maxHp * 0.3) r.low++; if (e.tower) { r.tD++; r.tSec += wall - r.tStart; r.tBonus += e.debrisReward; } }
+        else if (e.type === "antDown") { r.downs++; perDown.push(landsSince); if (r.lastTower) r.tDown++; }
         else if (e.type === "stageClear") { r.clears++; if (landsSince > 0) r.clearsHit++; if (!(e.stage in first)) first[e.stage] = wall / 60; }
         else if (e.type === "stageStart") { landsSince = 0; if (e.reason === "retreat") r.retreats++; }
         else if (e.type === "defend") { if (e.auto) { r.dAuto++; r.lAuto += e.lift; } else { r.dHand++; r.lHand += e.lift; } }
@@ -349,6 +349,7 @@ try {
           bought = true;
         }
         if (bought && sim.challengeAvailable) sim.challenge();
+        if (bought && r.allMax === undefined && rows.every((x) => sim.levels[x.upgrade_id] >= x.max_level)) r.allMax = wall / 60; // M11 강화 다 산 시각
       }
       const avg = (a) => (a.length ? (a.reduce((x, y) => x + y, 0) / a.length).toFixed(1) : "—");
       return { ...r, first, perDown: avg(perDown), lv: rows.map((x) => sim.levels[x.upgrade_id]).join("/") };
@@ -390,6 +391,21 @@ try {
         const pk = (k) => [0, 1, 2].map((j) => `${Math.round((runs.reduce((p, r) => p + r[k].pk[j], 0) / Math.max(1, runs.reduce((p, r) => p + r[k].perfJ, 0))) * 100)}%`).join(" / ");
         const cam = (k) => st(runs.map((r) => (r[k].camS / Math.max(1, r[k].steps)) * 100), 1);
         console.log(`  손 완벽 점프 최고 머리 < 0.7 / 0.7 ~ 1 / > 1 = ${pk("h")} · 카메라 ≥ 0.1 (화면 1/10 이상 올라감) 시간 손 ${cam("h")}% · 자동 ${cam("a")}%`);
+      }
+      if (typeof c0.battle.tower?.every_clears === "number") {
+        // M11 탑 (H-98) — 시드별 stage 8 · 탑 · 한 시간 잔해 수입 (같은 데이터 탑 끔 대비) · 강화 다 산 시각
+        const T = c0.battle.tower;
+        const offRuns = seeds.map((sd) => { const c = structuredClone(c0); c.battle.rng_seed = sd; c.battle.tower.every_clears = null; return { a: play(c), b: play(c, { policy: "attack" }), h: play(c, { hand: true }) }; });
+        const tl = (k, name) => `${name} 탑 ${st(runs.map((r) => r[k].tw), 1)}채 · 깸 ${st(runs.map((r) => (r[k].tD / Math.max(1, r[k].tD + r[k].tL)) * 100), 0)}% · 탑 착지 ${st(runs.map((r) => r[k].tL), 1)} · 탑 착지 → 쓰러짐 ${st(runs.map((r) => r[k].tDown), 1)} (전체 쓰러짐 ${st(runs.map((r) => r[k].downs), 1)}) · 탑 한 채 ${st(runs.map((r) => r[k].tSec / Math.max(1, r[k].tD + r[k].tL)), 1)}초 · 탑 잔해 ${st(runs.map((r) => (r[k].tBonus / Math.max(1, r[k].earned)) * 100), 1)}%`;
+        console.log(`⑥ M11 탑 (${T.every_clears}번 클리어마다 · ${T.floors}층 · HP ${T.hp_pct}% · 무게 ${T.weight_pct}% · 낙하 ${T.fall_pct}% · 잔해 ${T.reward_pct}% · 착지 상한 = 기본 HP)`);
+        console.log(`  ${tl("a", "자동 · 싼 것")}`);
+        console.log(`  ${tl("b", "자동 · 공격")}`);
+        console.log(`  ${tl("h", "손")}`);
+        console.log(`  시드별 stage 8 (분 · ${seeds.join(" / ")}) — 자동 싼 ${runs.map((r) => f(r.a.first[8])).join(" / ")} · 자동 공격 ${runs.map((r) => f(r.b.first[8])).join(" / ")} · 손 ${runs.map((r) => f(r.h.first[8])).join(" / ")}`);
+        console.log(`  탑 끔 (같은 데이터 · every_clears 빈칸) 시드별 stage 8 — 자동 싼 ${offRuns.map((r) => f(r.a.first[8])).join(" / ")} · 자동 공격 ${offRuns.map((r) => f(r.b.first[8])).join(" / ")} · 손 ${offRuns.map((r) => f(r.h.first[8])).join(" / ")}`);
+        const inc = (k) => { const on1 = runs.reduce((p, r) => p + r[k].earned, 0), off1 = offRuns.reduce((p, r) => p + r[k].earned, 0); return `${Math.round(on1 / runs.length)} (탑 끔 ${Math.round(off1 / runs.length)} · ${on1 >= off1 ? "+" : ""}${(((on1 - off1) / Math.max(1, off1)) * 100).toFixed(1)}%)`; };
+        console.log(`  한 시간 잔해 수입 — 자동 싼 ${inc("a")} · 자동 공격 ${inc("b")} · 손 ${inc("h")}`);
+        console.log(`  강화 다 산 시각 (분 · 60분 안에 못 사면 60) — 자동 싼 ${st(runs.map((r) => r.a.allMax))} [끔 ${st(offRuns.map((r) => r.a.allMax))}] · 자동 공격 ${st(runs.map((r) => r.b.allMax))} [끔 ${st(offRuns.map((r) => r.b.allMax))}] · 손 ${st(runs.map((r) => r.h.allMax))} [끔 ${st(offRuns.map((r) => r.h.allMax))}]`);
       }
       console.log(`  가장 느린 시드 (자동 두 정책 중 늦은 쪽) = ${seeds[runs.map((r) => Math.max(r.a.first[8] ?? 60, r.b.first[8] ?? 60)).reduce((bi, v, i, arr) => (v > arr[bi] ? i : bi), 0)]}`);
     }
