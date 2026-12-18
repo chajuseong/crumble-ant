@@ -114,7 +114,7 @@
       "floors": 6,
       "hp_pct": 200,
       "weight_pct": 200,
-      "fall_pct": 70,
+      "fall_pct": 65,
       "reward_pct": 300
     }
   },
