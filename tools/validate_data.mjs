@@ -37,6 +37,9 @@ const CONFIG_KEYS = [
   // M9 높이 (I-29 · H-95) — 천장 1 = 지금 · 카메라 · 신기록 빈칸 = 끔
   ["battle.jump.ceiling_y", "num", { min: 1, max: 5 }],
   ["battle.record.debris_per_height", "int", { min: 0 }],
+  // M11 탑 (I-36 · H-98) — every_clears 빈칸 = 끔
+  ["battle.tower.floors", "int", { min: 1, max: 20 }], ["battle.tower.hp_pct", "int", { min: 1 }], ["battle.tower.weight_pct", "int", { min: 1 }],
+  ["battle.tower.fall_pct", "int", { min: 1, max: 100 }], ["battle.tower.reward_pct", "int", { min: 0 }],
   ["battle.jump.speed_ratio_per_s", "num", { gt: 0 }],
   ["battle.jump.ground_delay_s", "num", { min: 0 }],
   ["battle.jump.windup_s", "num", { min: 0 }],
@@ -191,6 +194,10 @@ const FX_KEYS = [
   ["camera.follow_ms", "int", { min: 0 }], ["camera.down_ms", "int", { min: 0 }], ["camera.fast_lock_from", "num", { gt: 0 }], ["camera.far_alpha", "num", { min: 0, max: 1 }],
   ["record.line_alpha", "num", { min: 0, max: 1 }], ["record.text_px", "num", { gt: 0 }], ["record.ms", "int", { gt: 0 }],
   ["height.text_px", "num", { gt: 0 }], ["height.meters_per_unit", "num", { gt: 0 }],
+  // M11 탑 연출 (H-98)
+  ["tower.height_mult", "num", { min: 1 }], ["tower.draw_w", "num", { gt: 0 }], ["tower.warn_px", "num", { gt: 0 }], ["tower.warn_ms", "int", { gt: 0 }],
+  ["tower.peek_ms", "int", { min: 0 }], ["tower.peek_hold_ms", "int", { min: 0 }], ["tower.break_px", "num", { gt: 0 }], ["tower.break_ms", "int", { gt: 0 }],
+  ["tower.break_shake_ms", "int", { min: 0 }], ["tower.break_shake_intensity", "num", { min: 0, max: 0.1 }],
   // M10 굴 앞 더미 · 일개미 · [굴] 점 (H-92)
   ["pile.min_px", "num", { gt: 0 }], ["pile.max_px", "num", { gt: 0 }], ["pile.full_at", "int", { min: 1 }], ["worker.load_px", "num", { gt: 0 }],
   ["nest.dot_px", "num", { gt: 0 }], ["nest.dot_pile", "int", { min: 1 }],
@@ -227,6 +234,7 @@ const UI_KEYS = [
   "fx.wave_warn", "fx.wave_chain", "fx.wave_more", // M8-W (H-88)
   "nest.workers_title", "nest.pile", "nest.workers", // M10 (H-92)
   "hud.height", "fx.record", "fx.record_bonus", "hud.record", // M9 (H-95)
+  "fx.tower_warn", "fx.tower_break", "fx.tower_bonus", // M11 (H-98)
   "upgrade.fx.worker_count", "upgrade.fx.worker_speed", "upgrade.fx.worker_yield", "upgrade.now.worker_count", "upgrade.now.worker_speed", "upgrade.now.worker_yield",
 ];
 
@@ -401,6 +409,9 @@ export function validateAll(data) {
       if (fl !== null && fl !== undefined) checkValue("game_config.battle.camera.follow_line", fl, "num", { gt: 0, max: 1 }, errors);
       const ms = get(c, "battle.record.min_step");
       if (ms !== null && ms !== undefined) checkValue("game_config.battle.record.min_step", ms, "num", { gt: 0 }, errors);
+      // M11 탑 (H-98) — 클리어 N번마다 · 빈칸 = 끔
+      const te = get(c, "battle.tower.every_clears");
+      if (te !== null && te !== undefined) checkValue("game_config.battle.tower.every_clears", te, "int", { min: 1 }, errors);
       // M10 굴 앞 더미 (H-92) — workers · carry_cap · trip_s 3칸 다 채우거나 다 비움 (빈칸 = 지금 운반 길)
       const pk = ["workers", "carry_cap", "trip_s"].map((k) => get(c, `economy.${k}`) ?? null);
       const filled = pk.filter((v) => v !== null).length;

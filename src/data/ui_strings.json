@@ -48,7 +48,10 @@
     "wave_chain": "와르르 ×{n}",
     "wave_more": "▲ +{n}",
     "record": "신기록!",
-    "record_bonus": "+{n}"
+    "record_bonus": "+{n}",
+    "tower_warn": "탑이 온다!",
+    "tower_break": "탑 와르르!",
+    "tower_bonus": "+{n}"
   },
   "ant": {
     "down": "@ @ 기절!"

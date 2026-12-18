@@ -241,5 +241,17 @@
   "height": {
     "text_px": 44,
     "meters_per_unit": 10
+  },
+  "tower": {
+    "height_mult": 2.5,
+    "draw_w": 1.5,
+    "warn_px": 130,
+    "warn_ms": 1400,
+    "peek_ms": 700,
+    "peek_hold_ms": 500,
+    "break_px": 150,
+    "break_ms": 1200,
+    "break_shake_ms": 420,
+    "break_shake_intensity": 0.018
   }
 }
