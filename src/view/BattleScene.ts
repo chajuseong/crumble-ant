@@ -21,6 +21,8 @@ import { floorHitstopMs, floorScale, floorShake } from './floorFeel';
 import { dropsChunks, hitstopMs, impactScale, type StrikeKind, strikeKind } from './hitFeel';
 import { hitSoundTurn, lightFx, loadSpeed, nextSpeed, saveSpeed } from './speed';
 import { SaveWriter } from './saveStore';
+import { OfflinePopup } from './offlinePopup';
+import { offlineCheck } from '../core/offline';
 import { isWorkerRow, nestPanelArea, UpgradePanel } from './upgradePanel';
 import { buyCheck } from '../core/economy';
 import { Sfx } from './sfx';
@@ -121,6 +123,12 @@ export class BattleScene extends Phaser.Scene {
   /** 올려다보기 지난 벽시계 ms (null = 안 함) */
   private peekMs: number | null = null;
   private debugText: Phaser.GameObjects.Text | null = null;
+  // ── M12 오프라인 (I-37 — 값 = core applyOffline · 여기는 시계 읽기 · 팝업 · 숫자 연출만) ──
+  private offlinePopup!: OfflinePopup;
+  private offlineQueue: Extract<BattleEvent, { type: 'offline' }>[] = [];
+  /** 팝업 · [받기] 연출 동안 HUD 잔해 · 굴 앞 더미 그림에서 빼 둘 양 (core 값은 이미 들어감 — Q4) */
+  private hudHold = 0;
+  private pileHold = 0;
 
   private router!: InputRouter;
   private readonly menuGfx = new Map<string, Phaser.GameObjects.Graphics>();
@@ -192,6 +200,7 @@ export class BattleScene extends Phaser.Scene {
     this.cheatOn = data.cheat ?? false;
     this.sim = new BattleSim(this.cfg, data.startStage, data.start ?? null);
     this.saver = new SaveWriter(this.sim, data.save ?? false);
+    this.saver.savedAt = data.start?.savedAt ?? null; // M12 읽어 온 saved_at
     this.L = computeLayout(this.cfg.layout, this.scale.width, this.scale.height);
     this.router = new InputRouter(this.L, this.cfg.input);
     this.scaleK = this.L.width / DESIGN_WIDTH;
@@ -327,9 +336,12 @@ export class BattleScene extends Phaser.Scene {
     // M4 저장 — 화면을 떠날 때 바로
     const flush = () => this.saver.flush(this.time.now);
     window.addEventListener('pagehide', flush);
-    document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && flush());
+    // M12 (Q5) 숨김 = 저장 (saved_at) · 다시 보임 = 그동안을 오프라인으로 셈 (숨김 동안 게임 루프는 멈춤 → 두 번 셈 없음)
+    document.addEventListener('visibilitychange', () => (document.visibilityState === 'hidden' ? flush() : this.checkOffline()));
     this.createChallengeButton();
     this.createInput();
+    this.offlinePopup = new OfflinePopup(this, L, (n) => this.px(n), this.router, DEPTH.fx + 8);
+    this.checkOffline(); // M12 켤 때
     createFxPanel(this.fxOn, (t) => {
       this.fxOn = t;
       this.ant.setMotion(t.motion);
@@ -466,6 +478,13 @@ export class BattleScene extends Phaser.Scene {
         this.showSpeedToast();
       }
     }
+    // M12 오프라인 팝업 — 열려 있는 동안 전투를 멈춤 (그림만 · 값은 이미 들어감)
+    if (this.offlineQueue.length > 0 && !this.offlinePopup.isOpen && this.router.mode === 'battle' && !this.upgradePanel.isOpen) this.openOfflinePopup();
+    if (this.offlinePopup.isOpen) {
+      this.strip.syncPile(Math.max(0, this.sim.pile - Math.round(this.pileHold)), this.sim.workers, { ...FX.pile, load_px: FX.worker.load_px }, this.scaleK, 0);
+      this.refreshHud();
+      return;
+    }
     // M3-E 배속: 게임 시간만 빨라짐 — core는 고정 스텝 그대로 dt만 더 받음 · 연출(잔해 · 일개미 · 모션 · 히트스톱)도 같은 배속
     const deltaMs = wallMs * this.speed;
     const dt = deltaMs / 1000;
@@ -485,7 +504,7 @@ export class BattleScene extends Phaser.Scene {
     this.updateTouch();
     this.updateDebris(dt);
     this.strip.update(dt);
-    this.strip.syncPile(this.sim.pile, this.sim.workers, { ...FX.pile, load_px: FX.worker.load_px }, this.scaleK, dt); // M10
+    this.strip.syncPile(Math.max(0, this.sim.pile - Math.round(this.pileHold)), this.sim.workers, { ...FX.pile, load_px: FX.worker.load_px }, this.scaleK, dt); // M10
     for (const c of this.clouds) {
       c.x += dt * 18 * (c.scaleX > 1 ? 1.4 : 1);
       if (c.x - c.width > this.L.width) c.x = -c.width;
@@ -669,6 +688,9 @@ export class BattleScene extends Phaser.Scene {
           this.upgradePanel.close();
           this.router.setMode('battle');
           break;
+        case 'claimOffline': // M12 [받기] = 연출만 (값은 이미 들어감 — Q4)
+          this.offlinePopup.claim();
+          break;
         case 'resetSave':
           if (this.upgradePanel.armReset()) {
             SaveWriter.reset();
@@ -837,6 +859,9 @@ export class BattleScene extends Phaser.Scene {
         case 'waveStart':
           if (hasText('fx.wave_warn')) this.plateText(this.L.battle.top + this.L.battle.height * 0.18, t('fx.wave_warn'), FX.wave.warn_px, FX.wave.warn_ms, true); // M8-W "우르르!"
           this.shake(FX.camera.hit_ms, FX.camera.hit_intensity);
+          break;
+        case 'offline': // M12 — 팝업은 전투 화면일 때 (강화 · 개미굴이 열려 있으면 닫은 뒤)
+          this.offlineQueue.push(e);
           break;
         case 'towerWarn':
           // M11 "탑이 온다!" (화면 고정 · 받침) + 흔들림 (H-98) · 줄 위 건물 = core가 비움
@@ -1028,6 +1053,49 @@ export class BattleScene extends Phaser.Scene {
   }
 
   /** M4 재화 도착 — HUD 숫자가 톡 튐 (dev.md §5 0.2초) */
+  /** M12 돌아옴 (켤 때 · 다시 보일 때) — 시계는 여기서만 읽고 core는 비운 초만 받음 · 넣자마자 저장 (Q4) */
+  private checkOffline(): void {
+    if (!this.saver.enabled) return; // ?stage 검수 = 저장 안 씀 → 오프라인도 없음
+    const c = offlineCheck(this.cfg, Date.now(), this.saver.savedAt);
+    if (c.kind === 'noRecord' || c.kind === 'clockBack') {
+      this.saver.flush(this.time.now); // 옛 세이브 · 시계 뒤로 = 0 + saved_at = 지금
+      return;
+    }
+    if (c.kind !== 'reward') return;
+    const before = this.sim.pile;
+    const r = this.sim.applyOffline(c.awayS);
+    this.hudHold += r.deposit;
+    this.pileHold += Math.max(0, this.sim.pile - before);
+    this.saver.flush(this.time.now);
+  }
+
+  private openOfflinePopup(): void {
+    const q = this.offlineQueue.splice(0);
+    const sum = (k: 'deposit' | 'pileAdd') => q.reduce((t, e) => t + e[k], 0);
+    this.router.setMode('offline');
+    this.offlinePopup.open({ awayS: q.reduce((t, e) => t + e.awayS, 0), capped: q.some((e) => e.capped), maxHours: this.cfg.economy.offline?.max_hours ?? 0, deposit: sum('deposit'), pileAdd: sum('pileAdd') }, () => {
+      this.router.setMode('battle');
+      const O = FX.offline;
+      this.tweens.addCounter({ from: this.hudHold, to: 0, duration: O.count_ms, ease: 'Quad.easeOut', onUpdate: (tw) => (this.hudHold = tw.getValue() ?? 0), onComplete: () => this.popDebris() });
+      if (this.pileHold > 0) {
+        this.tweens.addCounter({ from: this.pileHold, to: 0, duration: O.pour_ms, ease: 'Quad.easeIn', onUpdate: (tw) => (this.pileHold = tw.getValue() ?? 0) });
+        this.pourPile(O.pour_ms);
+      } else this.pileHold = 0;
+    });
+  }
+
+  /** M12 굴 앞 더미로 쏟아짐 (그림만 — 조각 수 = 모양 상수) */
+  private pourPile(ms: number): void {
+    const N = 10;
+    for (let i = 0; i < N; i++) {
+      const x = this.strip.pileX + this.px(((i * 37) % 9) * 12 - 48);
+      const r = this.add.rectangle(x, this.L.battle.bottom - this.px(260 + ((i * 53) % 5) * 40), this.px(26), this.px(20), COLOR.crumb).setDepth(DEPTH.fx).setStrokeStyle(this.px(3), 0x3b2a1a);
+      if (this.camOn) r.setScrollFactor(0);
+      this.tweens.add({ targets: r, x: this.strip.pileX, y: this.strip.laneTop, angle: 200, scale: 0.5, delay: (ms * 0.5 * i) / N, duration: ms * 0.6, ease: 'Quad.easeIn', onComplete: () => r.destroy() });
+    }
+    this.fxCount += 1;
+  }
+
   private popDebris(): void {
     this.tweens.killTweensOf(this.hudDebris);
     this.hudDebris.setScale(1.3);
@@ -1549,7 +1617,7 @@ export class BattleScene extends Phaser.Scene {
     this.hudHpFill.fillColor = ratio > 0.3 ? COLOR.hpFill : COLOR.hpLow;
     this.hudHpText.setText(`${Math.ceil(a.hp)} / ${a.maxHp}`);
     this.hudAuto.setText(t(s.autoAdvance ? 'hud.auto_on' : 'hud.auto_off'));
-    this.hudDebris.setText(t('hud.debris', { n: sim.wallet }));
+    this.hudDebris.setText(t('hud.debris', { n: sim.wallet - Math.round(this.hudHold) })); // M12 [받기] 전 = 들어오기 전 숫자
     this.hudAuto.setColor(s.autoAdvance ? COLOR.autoOn : COLOR.autoOff);
 
     const show = sim.challengeAvailable;

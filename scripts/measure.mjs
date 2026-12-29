@@ -23,6 +23,8 @@ try {
   const { upgradeCost } = await server.ssrLoadModule("/src/core/economy.ts");
   const { buildingForStage, validateConfig } = await server.ssrLoadModule("/src/core/config.ts");
   const { fromData } = await server.ssrLoadModule("/src/core/data.ts");
+  const { offlineReward } = await server.ssrLoadModule("/src/core/offline.ts"); // M12
+  const { makeSave, parseSave } = await server.ssrLoadModule("/src/core/save.ts");
   const read = (f) => JSON.parse(fs.readFileSync(path.join("src/data", `${f}.json`), "utf-8"));
   const config = fromData({ buildings: read("buildings"), stages: read("stages"), game_config: read("game_config"), ui_strings: read("ui_strings"), upgrades: read("upgrades"), stage_pool: read("stage_pool") });
   const errors = validateConfig(config);
@@ -488,6 +490,86 @@ try {
     const rs = seeds.map((sd) => { const c = structuredClone(c1); c.battle.rng_seed = sd; return run(c); });
     const v = rs.map((x) => x.first[8] ?? 60);
     console.log(`  시드 5개 — 자동 stage 8 평균 ${(v.reduce((a, b) => a + b, 0) / v.length).toFixed(1)} (${Math.min(...v).toFixed(1)} ~ ${Math.max(...v).toFixed(1)})분 · 맞으며 깬 판 평균 ${Math.round(rs.reduce((a, x) => a + x.clearsHit / Math.max(1, x.clears), 0) / rs.length * 100)}%`);
+  }
+  if (process.argv.includes("--offline")) {
+    // M12 오프라인 보상 (I-37 · Q1 ~ Q5) — ① 스테이지별 자동 수입 /분 (offline_per_min 후보) ② 1 · 4 · 8시간 ③ 일개미 강화 없음 vs 다 삼 ④ 30분 + 8시간 (보고만 — Q1)
+    const ATK = new Set(["attack_power", "attack_speed"]);
+    const seeds = [config.battle.rng_seed ?? 1, 7, 12345, 99, 4242];
+    const last = config.stages.rows.length;
+    const auto = (sim, minutes, policy, onEv) => {
+      const rows = sim.cfg.upgrades.rows;
+      for (let i = 0; i < minutes * 60 * 120; i++) {
+        sim.update(1 / 120);
+        const ev = sim.drainEvents();
+        onEv?.(sim, ev, i / 120 / 60);
+        let bought = false;
+        for (;;) {
+          const can = rows.filter((x) => sim.levels[x.upgrade_id] < x.max_level).map((x) => ({ id: x.upgrade_id, stat: x.stat, cost: upgradeCost(x, sim.levels[x.upgrade_id]) })).filter((x) => x.cost <= sim.wallet);
+          can.sort((a, b) => (policy === "attack" ? Number(!ATK.has(a.stat)) - Number(!ATK.has(b.stat)) : 0) || a.cost - b.cost || (a.id < b.id ? -1 : 1));
+          if (!can.length || sim.buyUpgrade(can[0].id) !== "ok") break;
+          bought = true;
+        }
+        if (bought && sim.challengeAvailable) sim.challenge();
+      }
+    };
+    const allMax = (sim) => sim.cfg.upgrades.rows.every((r) => sim.levels[r.upgrade_id] >= r.max_level);
+    // ① 탑 끔 · 시드 5 × 자동 싼 · 공격 · 60분 · 그 스테이지에 있던 시간 동안 건물 보상 합 ÷ 분 (마지막 행 넘는 스테이지 = 마지막 행)
+    const made = Array(last + 1).fill(0), mins = Array(last + 1).fill(0);
+    for (const sd of seeds) for (const pol of ["cheap", "attack"]) {
+      const c = structuredClone(config); c.battle.rng_seed = sd; if (c.battle.tower) c.battle.tower.every_clears = null;
+      auto(new BattleSim(c, 1), 60, pol, (sm, ev) => { const k = Math.min(last, sm.stage.stage); mins[k] += 1 / 120 / 60; for (const e of ev) if (e.type === "destroy") made[k] += e.debrisReward; });
+    }
+    const raw = made.map((m, k) => (k === 0 ? 0 : Math.floor(m / Math.max(1e-9, mins[k]))));
+    const mono = []; for (let k = 1; k <= last; k++) mono[k] = Math.max(raw[k], mono[k - 1] ?? 0);
+    console.log(`\nM12 오프라인 측정 — ① 스테이지별 자동 수입 /분 (탑 끔 · 시드 ${seeds.length} × 자동 싼 · 공격 · 60분 · ×1)`);
+    console.log(`  st | ${Array.from({ length: last }, (_, i) => i + 1).join(" | ")}`);
+    console.log(`  측정 | ${raw.slice(1).join(" | ")}`);
+    console.log(`  줄지 않게 (Q3) | ${mono.slice(1).join(" | ")}`);
+    console.log(`  머문 분 | ${mins.slice(1).map((x) => x.toFixed(1)).join(" | ")}`);
+    console.log(`  시트 지금 | ${config.stages.rows.map((r) => r.offline_per_min ?? "—").join(" | ")}`);
+    // 시트가 비어 있으면 측정값 (줄지 않게)으로 · 꺼져 있으면 C 후보 (8시간 · 50%)로 켜서 잼
+    const cOn = structuredClone(config);
+    const filled = cOn.stages.rows.every((r) => Number.isInteger(r.offline_per_min));
+    if (!filled) cOn.stages.rows.forEach((r, i) => (r.offline_per_min = mono[i + 1]));
+    if (typeof cOn.economy.offline?.max_hours !== "number") cOn.economy.offline = { ...(cOn.economy.offline ?? { min_away_s: 60, rate_pct: 50, carry_on: true }), max_hours: 8 };
+    const O = cOn.economy.offline;
+    const costAll = cOn.upgrades.rows.reduce((t, r) => { let c = 0; for (let l = 0; l < r.max_level; l++) c += upgradeCost(r, l); return t + c; }, 0);
+    console.log(`  기준 = ${filled ? "시트 값" : "측정 (줄지 않게)"} · 최대 ${O.max_hours}시간${typeof config.economy.offline?.max_hours === "number" ? "" : " (C 후보)"} · ${O.rate_pct}% · 운반 상한 ${O.carry_on ? "넣음" : "안 넣음"} · 강화 전부 값 합 ${costAll}`);
+    const yieldOf = (c, lv) => { const row = c.upgrades.rows.find((r) => r.stat === "worker_yield"); return row ? 100 + row.per_level_pct * (lv[row.upgrade_id] ?? 0) : 100; };
+    const carryMin = (c, lv) => { const e = c.economy; const rw = (st) => c.upgrades.rows.find((r) => r.stat === st); const n = e.workers + (rw("worker_count")?.per_level_add ?? 0) * (lv[rw("worker_count")?.upgrade_id] ?? 0); const sp = 100 + (rw("worker_speed")?.per_level_pct ?? 0) * (lv[rw("worker_speed")?.upgrade_id] ?? 0); return (60 / ((e.trip_s * 100) / sp)) * n * e.carry_cap; };
+    const av = (a, d = 1) => `${(a.reduce((p, q) => p + q, 0) / a.length).toFixed(d)} (${Math.min(...a).toFixed(d)} ~ ${Math.max(...a).toFixed(d)})`;
+    // ② · ④ 30분 자동 (싼 것 · 지금 데이터) → 저장 → 비움 → 돌아와 계속 자동
+    console.log(`② 30분 자동 (싼 것) → 비움 → 돌아와 계속 자동 (시드 ${seeds.length}) — 지갑 ÷ 자동 1시간 지갑 (그 스테이지 /분 × 60 × 재화량 %) · 더미 = 굴 앞에 남은 양 · 나르기 = 남은 더미 ÷ 일개미 운반 (전투 생산 빼고)`);
+    console.log("  비움 | 스테이지 | 만든 | 지갑 + | 더미 남김 | 지갑 ÷ 자동 1시간 | 남은 더미 나르기 (초) | 강화 다 산 (플레이 분 · 보고만 Q1)");
+    for (const h of [0, 1, 4, 8]) {
+      const acc = { st: [], made: [], dep: [], left: [], ratio: [], carry: [], maxAt: [] };
+      for (const sd of seeds) {
+        const c = structuredClone(cOn); c.battle.rng_seed = sd;
+        const sim = new BattleSim(c, 1);
+        auto(sim, 30, "cheap");
+        const start = parseSave(JSON.parse(JSON.stringify(makeSave(sim))), c);
+        const r = h > 0 ? offlineReward(c, { stage: start.stage, levels: start.levels, pile: start.pile ?? 0 }, h * 3600) : { made: 0, deposit: 0, pileAfter: start.pile ?? 0 };
+        const s2 = new BattleSim(c, start.stage, { ...start, debris: start.debris + r.deposit, pile: r.pileAfter });
+        let maxAt = allMax(s2) ? 0 : null;
+        auto(s2, 45, "cheap", (sm, ev, m) => { if (maxAt === null && allMax(sm)) maxAt = m; });
+        const per = c.stages.rows[Math.min(last, start.stage) - 1].offline_per_min;
+        acc.st.push(start.stage); acc.made.push(r.made); acc.dep.push(r.deposit); acc.left.push(r.pileAfter);
+        acc.ratio.push(r.deposit / Math.max(1, (per * 60 * yieldOf(c, start.levels)) / 100)); acc.carry.push((r.pileAfter / carryMin(c, start.levels)) * 60);
+        acc.maxAt.push(maxAt === null ? 75 : 30 + maxAt);
+      }
+      console.log(`  ${h}시간 | ${acc.st.join("/")} | ${av(acc.made, 0)} | ${av(acc.dep, 0)} | ${av(acc.left, 0)} | ${av(acc.ratio, 2)}배 | ${av(acc.carry, 0)} | ${av(acc.maxAt)}`);
+    }
+    // ③ 일개미 강화 없음 vs 다 삼 — 마지막 스테이지 · 8시간 · 더미 0
+    console.log(`③ 일개미 강화 없음 vs 다 삼 (st ${last} · ${O.max_hours}시간 · 더미 0)`);
+    const wr = (st) => cOn.upgrades.rows.find((r) => r.stat === st);
+    const res = [];
+    for (const [name, full] of [["강화 없음", false], ["다 삼", true]]) {
+      const lv = Object.fromEntries(cOn.upgrades.rows.map((r) => [r.upgrade_id, full && r.stat.startsWith("worker") ? r.max_level : 0]));
+      const r = offlineReward(cOn, { stage: last, levels: lv, pile: 0 }, O.max_hours * 3600);
+      res.push(r.deposit);
+      console.log(`  ${name} | 운반 ${carryMin(cOn, lv).toFixed(0)}/분 · 재화량 ${yieldOf(cOn, lv)}% | 만든 ${r.made} | 지갑 + ${r.deposit} | 더미 남김 ${r.pileAfter} | 남은 더미 나르기 ${((r.pileAfter / carryMin(cOn, lv)) * 60).toFixed(0)}초`);
+    }
+    console.log(`  다 삼 ÷ 강화 없음 = ${(res[1] / Math.max(1, res[0])).toFixed(2)}배 (기준 ≥ 2배 [가정] — Q2: 운반 상한이 안 걸리면 재화량만)${wr("worker_count") ? "" : " · 일개미 강화 행 없음"}`);
   }
 } finally {
   await server.close();

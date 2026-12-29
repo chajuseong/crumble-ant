@@ -1,6 +1,6 @@
 /**
  * M4 저장 읽고 쓰기 (브라우저) — 형식 · 검증은 core/save.ts. 못 쓰는 환경이면 조용히 새로 시작 (게임은 그대로 돎).
- * 저장 시점 = deposit · upgrade · stageStart · 화면을 떠날 때 · 1초에 한 번 이하 (H-17 ③)
+ * 저장 시점 = deposit · upgrade · stageStart · 화면을 떠날 때 · 1초에 한 번 이하 (H-17 ③) · M12 = 오프라인 보상을 넣은 직후 · 저장마다 saved_at (Date.now)
  */
 import type { BattleSim, BattleStart } from '../core/battle';
 import type { GameConfig } from '../core/config';
@@ -24,10 +24,12 @@ export function loadStart(cfg: GameConfig): BattleStart | null {
 
 export class SaveWriter {
   private last = -Infinity;
+  /** M12 마지막으로 쓴 saved_at (벽시계 ms · Date.now — view만) · 아직 안 썼으면 읽어 온 값 */
+  savedAt: number | null = null;
   private dirty = false;
   constructor(
     private readonly sim: BattleSim,
-    private readonly enabled: boolean,
+    readonly enabled: boolean,
     private readonly minGapMs = 1000,
   ) {}
 
@@ -46,8 +48,10 @@ export class SaveWriter {
     if (!this.enabled) return;
     this.dirty = false;
     this.last = nowMs;
+    const at = Date.now(); // M12 saved_at — 시계는 view만 읽음 (core는 숫자만)
     try {
-      localStorage.setItem(SAVE_KEY, JSON.stringify(makeSave(this.sim)));
+      localStorage.setItem(SAVE_KEY, JSON.stringify(makeSave(this.sim, at)));
+      this.savedAt = at;
     } catch {
       /* 저장 못 하는 환경 — 다음에 새로 시작 */
     }

@@ -74,6 +74,8 @@ export function fromData(raw: RawGameData): GameConfig {
       ...(typeof o(g.economy).workers === 'number' ? { workers: o(g.economy).workers as number } : {}),
       ...(typeof o(g.economy).carry_cap === 'number' ? { carry_cap: o(g.economy).carry_cap as number } : {}),
       ...(typeof o(g.economy).trip_s === 'number' ? { trip_s: o(g.economy).trip_s as number } : {}),
+      // M12 오프라인 (I-37) — max_hours 빈칸 = 끔
+      ...(typeof o(g.economy).offline === 'object' && o(g.economy).offline !== null ? { offline: o(o(g.economy).offline) as unknown as NonNullable<GameConfig['economy']['offline']> } : {}),
     },
   };
 }
