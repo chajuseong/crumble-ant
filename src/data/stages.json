@@ -6,7 +6,8 @@
     "wave_min": 2,
     "wave_max": 3,
     "wave_gap": 0.05,
-    "wave_rest_s": 3
+    "wave_rest_s": 3,
+    "offline_per_min": null
   },
   {
     "stage": 2,
@@ -15,7 +16,8 @@
     "wave_min": 2,
     "wave_max": 3,
     "wave_gap": 0.05,
-    "wave_rest_s": 3
+    "wave_rest_s": 3,
+    "offline_per_min": null
   },
   {
     "stage": 3,
@@ -24,7 +26,8 @@
     "wave_min": 2,
     "wave_max": 4,
     "wave_gap": 0.05,
-    "wave_rest_s": 3
+    "wave_rest_s": 3,
+    "offline_per_min": null
   },
   {
     "stage": 4,
@@ -33,7 +36,8 @@
     "wave_min": 3,
     "wave_max": 4,
     "wave_gap": 0.05,
-    "wave_rest_s": 3
+    "wave_rest_s": 3,
+    "offline_per_min": null
   },
   {
     "stage": 5,
@@ -42,7 +46,8 @@
     "wave_min": 3,
     "wave_max": 5,
     "wave_gap": 0.05,
-    "wave_rest_s": 3
+    "wave_rest_s": 3,
+    "offline_per_min": null
   },
   {
     "stage": 6,
@@ -51,7 +56,8 @@
     "wave_min": 3,
     "wave_max": 5,
     "wave_gap": 0.05,
-    "wave_rest_s": 3
+    "wave_rest_s": 3,
+    "offline_per_min": null
   },
   {
     "stage": 7,
@@ -60,7 +66,8 @@
     "wave_min": 4,
     "wave_max": 6,
     "wave_gap": 0.05,
-    "wave_rest_s": 3
+    "wave_rest_s": 3,
+    "offline_per_min": null
   },
   {
     "stage": 8,
@@ -69,6 +76,7 @@
     "wave_min": 4,
     "wave_max": 6,
     "wave_gap": 0.05,
-    "wave_rest_s": 3
+    "wave_rest_s": 3,
+    "offline_per_min": null
   }
 ]

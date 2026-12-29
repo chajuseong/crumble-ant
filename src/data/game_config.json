@@ -146,7 +146,13 @@
     "start_debris": 0,
     "workers": 5,
     "carry_cap": 20,
-    "trip_s": 4
+    "trip_s": 4,
+    "offline": {
+      "max_hours": null,
+      "min_away_s": 60,
+      "rate_pct": 50,
+      "carry_on": true
+    }
   },
   "speed": {
     "levels": [

@@ -253,5 +253,10 @@
     "break_ms": 1200,
     "break_shake_ms": 420,
     "break_shake_intensity": 0.018
+  },
+  "offline": {
+    "popup_ms": 400,
+    "count_ms": 900,
+    "pour_ms": 700
   }
 }
