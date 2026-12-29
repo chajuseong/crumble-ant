@@ -96,5 +96,11 @@
       "worker_speed": "빠르기 +{a}%",
       "worker_yield": "재화량 +{a}%"
     }
+  },
+  "offline": {
+    "title": "자리 비운 {h}시간 {m}분 동안",
+    "body": "지갑 +{a} · 굴 앞 +{b}",
+    "claim": "받기",
+    "capped": "(최대 {h}시간)"
   }
 }

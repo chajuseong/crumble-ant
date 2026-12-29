@@ -130,6 +130,8 @@ const CONFIG_KEYS = [
   ["economy.carry_ants", "int", { min: 1 }], // M7-E 운반 개미마다 돈 (I-30)
   ["economy.carry_interval_s", "num", { min: 0 }],
   ["economy.start_debris", "int", { min: 0 }],
+  // M12 오프라인 보상 (I-37) — max_hours 빈칸 = 끔
+  ["economy.offline.min_away_s", "int", { min: 0 }], ["economy.offline.rate_pct", "int", { min: 1, max: 100 }], ["economy.offline.carry_on", "bool"],
   ["speed.levels", "levels"],
 ];
 
@@ -198,6 +200,8 @@ const FX_KEYS = [
   ["tower.height_mult", "num", { min: 1 }], ["tower.draw_w", "num", { gt: 0 }], ["tower.warn_px", "num", { gt: 0 }], ["tower.warn_ms", "int", { gt: 0 }],
   ["tower.peek_ms", "int", { min: 0 }], ["tower.peek_hold_ms", "int", { min: 0 }], ["tower.break_px", "num", { gt: 0 }], ["tower.break_ms", "int", { gt: 0 }],
   ["tower.break_shake_ms", "int", { min: 0 }], ["tower.break_shake_intensity", "num", { min: 0, max: 0.1 }],
+  // M12 오프라인 팝업 (I-37)
+  ["offline.popup_ms", "int", { min: 0 }], ["offline.count_ms", "int", { min: 0 }], ["offline.pour_ms", "int", { min: 0 }],
   // M10 굴 앞 더미 · 일개미 · [굴] 점 (H-92)
   ["pile.min_px", "num", { gt: 0 }], ["pile.max_px", "num", { gt: 0 }], ["pile.full_at", "int", { min: 1 }], ["worker.load_px", "num", { gt: 0 }],
   ["nest.dot_px", "num", { gt: 0 }], ["nest.dot_pile", "int", { min: 1 }],
@@ -235,6 +239,7 @@ const UI_KEYS = [
   "nest.workers_title", "nest.pile", "nest.workers", // M10 (H-92)
   "hud.height", "fx.record", "fx.record_bonus", "hud.record", // M9 (H-95)
   "fx.tower_warn", "fx.tower_break", "fx.tower_bonus", // M11 (H-98)
+  "offline.title", "offline.body", "offline.claim", "offline.capped", // M12 (I-37)
   "upgrade.fx.worker_count", "upgrade.fx.worker_speed", "upgrade.fx.worker_yield", "upgrade.now.worker_count", "upgrade.now.worker_speed", "upgrade.now.worker_yield",
 ];
 
@@ -370,7 +375,18 @@ export function validateAll(data) {
       if ((r.wave_max ?? null) !== null && (r.wave_min ?? null) === null) errors.push(`${w}.wave_min: wave_max가 있으면 채움`);
       opt("wave_gap", "num", { min: 0 });
       opt("wave_rest_s", "num", { min: 0 });
+      // M12 오프라인 (I-37) — 분당 잔해 ≥ 0 · 빈칸 = 0 · 채운 값끼리 스테이지가 올라가면 줄지 않음 (Q3)
+      opt("offline_per_min", "int", { min: 0 });
     });
+    if (Array.isArray(rows)) {
+      let prev = null;
+      rows.forEach((r, i) => {
+        const v = r.offline_per_min;
+        if (!Number.isInteger(v)) return;
+        if (prev !== null && v < prev) errors.push(`stages[${i}].offline_per_min: 앞 스테이지 (${prev})보다 작으면 안 됨 (줄지 않게 — Q3)`);
+        prev = v;
+      });
+    }
   }
 
   // stage_pool (M8 — I-25 · H-62) — stage FK · building_id FK · 비중 ≥ 1 · 층수 1 ~ 6 · 스테이지마다 1행 이상 · 같은 (stage, building) 한 번
@@ -412,6 +428,9 @@ export function validateAll(data) {
       // M11 탑 (H-98) — 클리어 N번마다 · 빈칸 = 끔
       const te = get(c, "battle.tower.every_clears");
       if (te !== null && te !== undefined) checkValue("game_config.battle.tower.every_clears", te, "int", { min: 1 }, errors);
+      // M12 오프라인 (I-37) — 최대 시간 빈칸 = 끔 · 1 ~ 48시간
+      const om = get(c, "economy.offline.max_hours");
+      if (om !== null && om !== undefined) checkValue("game_config.economy.offline.max_hours", om, "int", { min: 1, max: 48 }, errors);
       // M10 굴 앞 더미 (H-92) — workers · carry_cap · trip_s 3칸 다 채우거나 다 비움 (빈칸 = 지금 운반 길)
       const pk = ["workers", "carry_cap", "trip_s"].map((k) => get(c, `economy.${k}`) ?? null);
       const filled = pk.filter((v) => v !== null).length;
