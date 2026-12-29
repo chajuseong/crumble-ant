@@ -15,7 +15,7 @@ import type { InputConfig } from './config';
 import { classifyStripGesture, isSwipeUp } from './input';
 import { type Layout, zoneAt } from './layout';
 
-export type RouterMode = 'battle' | 'nest' | 'upgrade';
+export type RouterMode = 'battle' | 'nest' | 'upgrade' | 'offline';
 
 export type InputAction =
   /** M7: 전투 구역 탭 → core tapBattle (과녁 → 강점프 tap / timing → 무시). x · y = 전투 구역 비율 (y 0 = 지면) */
@@ -29,7 +29,9 @@ export type InputAction =
   /** M4 강화 패널 */
   | { type: 'buyUpgrade'; id: string }
   | { type: 'closeUpgrade'; via: 'button' | 'outside' }
-  | { type: 'resetSave' };
+  | { type: 'resetSave' }
+  /** M12 오프라인 팝업 [받기] — 연출만 (값은 돌아온 순간 core가 넣음 · Q4) */
+  | { type: 'claimOffline' };
 
 export interface Rect {
   x: number;
@@ -116,6 +118,7 @@ export class InputRouter {
       rec.gesture = 'nest';
       return [];
     }
+    if (this.mode === 'offline') return []; // M12 팝업 — 버튼만 (전투 · 띠 입력 막음)
     if (this.mode === 'upgrade') {
       // 패널 안 빈 곳 = 무시 (CA-003) · 패널 바깥 = 닫기 후보 (뗄 때)
       if (!this.blockers.some((b) => b.mode === this.mode && inRect(b.rect, p.x, p.y))) rec.gesture = 'outside';

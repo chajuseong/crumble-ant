@@ -13,6 +13,7 @@
  *       └ 개미 HP 0 → 기절 → 스테이지 1이면 재시작, 아니면 후퇴 + auto_advance OFF
  */
 
+import { offlineReward, type OfflineResult } from './offline';
 import { type BuildingRow, type GameConfig, buildingForStage, stageRow } from './config';
 import { type BattleStats, type BuyResult, buyCheck, deriveStats, initialLevels, type Levels } from './economy';
 import { Rng } from './rng';
@@ -139,6 +140,8 @@ export type BattleEvent =
   | { type: 'land'; buildingId: number; damage: number; antHp: number; tower?: true }
   /** M11 탑 경고 (H-98) — 스테이지 마지막 건물을 깬 순간 (N번째 클리어) · 쉼 뒤 탑 1채 */
   | { type: 'towerWarn'; floors: number }
+  /** M12 오프라인 보상을 넣은 순간 (I-37) — deposit = 지갑 · pileAdd = 굴 앞 더미 변화 (음수 = 원래 더미까지 나름) */
+  | { type: 'offline'; awayS: number; usedS: number; capped: boolean; made: number; deposit: number; pileAdd: number }
   | { type: 'antDown'; stage: number }
   | { type: 'tapIgnored'; reason: TapIgnoredReason }
   /** M5: 도움닫기 시작 — 끝나면 자동 점프 · 그 사이 탭 = 바로 강점프 (skip — I-20) · 깔리면 취소 */
@@ -170,6 +173,8 @@ export interface BattleStart {
   pile?: number;
   /** M9 세이브 선택 칸 — 최고 높이 기록 · 없으면 0 */
   bestHeight?: number;
+  /** M12 세이브 선택 칸 `saved_at` (ms) — view만 씀 (core는 그대로 통과 · 시계 안 읽음) */
+  savedAt?: number;
 }
 
 /** M10 일개미 하나 (번호 = 배열 순서) — t = 남은 왕복 (게임 초 · 0 = 쉼) · trip = 이번 왕복 길이 · load = 짐 · dropped = 굴에 넣었나 */
@@ -424,6 +429,21 @@ export class BattleSim {
   /** M9 신기록 켬 = battle.record.min_step 숫자 */
   get recordOn(): boolean {
     return typeof this.cfg.battle.record?.min_step === 'number';
+  }
+
+  /**
+   * M12 오프라인 보상 넣기 (I-37 · Q4 — 돌아온 순간 바로) — view가 offlineCheck로 고른 비운 초만 받음.
+   * 스테이지 = 도전 중이면 도전 전 (저장 규칙 그대로) · 지갑 += deposit · 더미 = pileAfter (일개미 짐은 그대로) · offline 이벤트 1번
+   */
+  applyOffline(awayS: number): OfflineResult {
+    const s = this.stage;
+    const stage = s.challenging ? Math.max(1, s.stage - 1) : s.stage;
+    const r = offlineReward(this.cfg, { stage, levels: this.levels, pile: this.pile }, awayS);
+    this.wallet += r.deposit;
+    const before = this.pileOn ? this.pile : 0;
+    if (this.pileOn) this.pile = r.pileAfter;
+    this.events.push({ type: 'offline', awayS: r.awayS, usedS: r.usedS, capped: r.capped, made: r.made, deposit: r.deposit, pileAdd: (this.pileOn ? r.pileAfter : 0) - before });
+    return r;
   }
 
   /** M11 탑 켬 = battle.tower.every_clears 숫자 */

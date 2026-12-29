@@ -160,6 +160,8 @@ export interface StageRow {
   wave_max?: number | null;
   wave_gap?: number | null;
   wave_rest_s?: number | null;
+  /** M12 (I-37) 그 스테이지 자동 전투 수입 /분 (measure로 뽑음 · 줄지 않음) — null · 없음 = 0 */
+  offline_per_min?: number | null;
 }
 
 /** M8-W 줄줄이 웨이브 전역 (docs/dev.md §3-3 battle.wave.*) — 없으면 끔 */
@@ -252,6 +254,16 @@ export interface EconomyConfig {
   workers?: number | null;
   carry_cap?: number | null;
   trip_s?: number | null;
+  /** M12 오프라인 보상 (I-37) — max_hours null · 없음 = 끔 */
+  offline?: OfflineConfig;
+}
+
+/** M12 (I-37 · Q1 ~ Q5) game_config economy.offline.* */
+export interface OfflineConfig {
+  max_hours?: number | null;
+  min_away_s: number;
+  rate_pct: number;
+  carry_on: boolean;
 }
 
 export interface GameConfig {
