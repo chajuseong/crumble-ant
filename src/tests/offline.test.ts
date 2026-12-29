@@ -13,6 +13,8 @@ const cfgOn = (extra?: (c: GameConfig) => void) =>
     c.stages.rows.forEach((r, i) => (r.offline_per_min = PER_MIN[i]));
     extra?.(c);
   });
+/** 시트 값과 상관없이 끔 (max_hours 빈칸) — 켠 데이터에서도 꺼진 규칙을 봄 */
+const cfgOff = () => makeConfig((c) => (c.economy.offline = { min_away_s: 60, rate_pct: 50, carry_on: true, max_hours: null }));
 const zero = (c: GameConfig) => Object.fromEntries(c.upgrades.rows.map((r) => [r.upgrade_id, 0]));
 const of = (ev: BattleEvent[]) => ev.filter((e) => e.type === 'offline') as Extract<BattleEvent, { type: 'offline' }>[];
 
@@ -63,8 +65,8 @@ describe('M12 offlineReward (core 순수 함수)', () => {
 describe('M12 offlineCheck (시계 = view · core는 숫자만)', () => {
   const c = cfgOn();
   it('꺼짐 · 저장 시각 없음 · 시계 뒤로 · 짧게 · 보상', () => {
-    expect(offlineCheck(makeConfig(), 1e6, 0).kind).toBe('off');
-    expect(offlineOn(makeConfig())).toBe(false);
+    expect(offlineCheck(cfgOff(), 1e6, 0).kind).toBe('off');
+    expect(offlineOn(cfgOff())).toBe(false);
     expect(offlineCheck(c, 1e6, undefined).kind).toBe('noRecord');
     expect(offlineCheck(c, 1e6, 1e6 + 1).kind).toBe('clockBack');
     expect(offlineCheck(c, 1e6 + 59_999, 1e6)).toEqual({ kind: 'short', awayS: 59 });
@@ -110,8 +112,8 @@ describe('M12 BattleSim.applyOffline · 저장 saved_at', () => {
     expect(parseSave({ v: 1, debris: 0, upgrades: {}, stage: 1, auto_advance: true }, c)?.savedAt).toBeUndefined();
   });
 
-  it('꺼진 채 (지금 데이터) = 오프라인 꺼짐 · 저장 형식 그대로', () => {
-    const c = makeConfig();
+  it('꺼짐 (max_hours 빈칸) = 오프라인 없음 · 시각을 안 주면 saved_at 칸 없음', () => {
+    const c = cfgOff();
     expect(offlineOn(c)).toBe(false);
     expect(offlineCheck(c, 9e12, 1).kind).toBe('off');
     expect('saved_at' in makeSave(new BattleSim(c, 1))).toBe(false); // view가 시각을 안 주면 칸 없음
